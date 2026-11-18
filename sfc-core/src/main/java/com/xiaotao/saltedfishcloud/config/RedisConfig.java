@@ -1,9 +1,5 @@
 package com.xiaotao.saltedfishcloud.config;
 
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,9 +9,12 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 import org.springframework.data.redis.stream.StreamMessageListenerContainer;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.type.TypeFactory;
 
 import java.time.Duration;
 import java.util.concurrent.Executors;
@@ -69,21 +68,31 @@ public class RedisConfig {
         RedisTemplate<String, Object> template = new RedisTemplate<>();
         StringRedisSerializer stringRedisSerializer = new StringRedisSerializer();
         template.setKeySerializer(stringRedisSerializer);
-        template.setValueSerializer(new GenericJackson2JsonRedisSerializer(createValueSerializerMapper()));
+        template.setValueSerializer(createValueSerializer());
         template.setHashKeySerializer(stringRedisSerializer);
         template.setHashValueSerializer(stringRedisSerializer);
         template.setConnectionFactory(factory);
         return template;
     }
 
-    private ObjectMapper createValueSerializerMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.activateDefaultTyping(mapper.getPolymorphicTypeValidator(), ObjectMapper.DefaultTyping.NON_FINAL, JsonTypeInfo.As.PROPERTY);
-        mapper.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
-        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        mapper.enable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        mapper.setTypeFactory(mapper.getTypeFactory().withClassLoader(Thread.currentThread().getContextClassLoader()));
-        return mapper;
+    /**
+     * 创建 Redis 值序列化器。
+     * <p>使用 Jackson 3 的通用 JSON 序列化器并开启默认类型信息（{@code @class} 属性），
+     * 使 Redis 中缓存的对象能够还原为原始类型；日期按时间戳写出，与历史序列化结果保持一致。</p>
+     *
+     * @return Redis 值序列化器
+     */
+    private GenericJacksonJsonRedisSerializer createValueSerializer() {
+        TypeFactory typeFactory = TypeFactory.createDefaultInstance()
+                .withClassLoader(Thread.currentThread().getContextClassLoader());
+        return GenericJacksonJsonRedisSerializer.builder()
+                .enableUnsafeDefaultTyping()
+                .typePropertyName("@class")
+                .customize(builder -> builder
+                        .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+                        .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                        .typeFactory(typeFactory))
+                .build();
     }
 
     /**

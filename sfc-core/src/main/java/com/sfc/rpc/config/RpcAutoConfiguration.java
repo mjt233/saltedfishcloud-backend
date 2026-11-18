@@ -9,14 +9,12 @@ import org.springframework.context.annotation.Import;
  * RPC 模块自动配置类。
  * <p>
  * 使用 {@link Import} 显式注册各组件，避免包扫描带来的类路径遍历开销，提升启动速度。
- * {@link MQRPCInvoker} 与 {@link RedisRPCInvoker} 自带 {@code @ConditionalOnProperty}，
- * 在 {@code @Import} 场景下条件判断依然正常生效。
+ * RPC 统一基于 {@link MQRPCInvoker} 实现，底层通过 {@code MQService} 收发消息。
  */
 @Configuration
 @Import({
         DefaultRPCRegistry.class,
         MQRPCInvoker.class,
-        RedisRPCInvoker.class,
         RPCRegistryStore.class
 })
 public class RpcAutoConfiguration {

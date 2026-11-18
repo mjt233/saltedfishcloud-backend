@@ -14,7 +14,8 @@ import java.util.function.Consumer;
 public interface MQService {
 
     /**
-     * 发送消息广播。对于结构化的消息推荐使用 {@link #sendBroadcast(MQTopic, Object)}
+     * 发送消息广播。对于结构化的消息推荐使用 {@link #sendBroadcast(MQTopic, Object)}。
+     * <p>消息体为 {@link CharSequence} 时按原始文本传输，不会再次做 JSON 序列化。</p>
      * @param topic 主题
      * @param msg   消息内容
      */

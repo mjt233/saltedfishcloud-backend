@@ -113,7 +113,6 @@ java -jar sfc-core.jar --spring.config.import=file:config.yml --server.port=8087
 | `sys.service.cache-provider`                           | `redis`                                       | `CACHE_PROVIDER`                                         | 缓存实现，可选 `local`（进程内缓存）                         |
 | `sys.service.lock-provider`                            | `redisson`                                    | `LOCK_PROVIDER`                                          | 资源锁实现，可选 `local`（仅当前实例内生效）                     |
 | `sys.service.mq-provider`                              | `redis`                                       | `MQ_PROVIDER`                                            | 消息队列实现，可选 `local`（需启用 `sfc-ext-local-mq` 插件）   |
-| `sys.service.rpc-provider`                             | `redis`                                       | `RPC_PROVIDER`                                           | RPC 实现，可选 `mq`（基于 MQService）                   |
 | `sys.store.archive-encoding`                           | 空（系统默认编码）                                     | `ARCHIVE_ENCODING`                                       | 压缩文件操作使用的编码                                    |
 | `sys.store.type`                                       | `local`                                       | `STORE_TYPE`                                             | 存储类型；`minio` / `hdfs` 需安装对应扩展插件                |
 | `sys.store.root`                                       | `store`                                       | `STORE_ROOT`                                             | 私有网盘、缩略图、缓存、临时文件等根目录                           |
@@ -164,7 +163,6 @@ java -jar sfc-core.jar --spring.config.import=file:config.yml --server.port=8087
 | 服务实现       | `CACHE_PROVIDER`                   | `sys.service.cache-provider`                        | `redis`                           |
 | 服务实现       | `LOCK_PROVIDER`                    | `sys.service.lock-provider`                         | `redisson`                        |
 | 服务实现       | `MQ_PROVIDER`                      | `sys.service.mq-provider`                           | `redis`                           |
-| 服务实现       | `RPC_PROVIDER`                     | `sys.service.rpc-provider`                          | `redis`                           |
 | 存储         | `ARCHIVE_ENCODING`                 | `sys.store.archive-encoding`                        | 空（系统默认编码）                         |
 | 存储         | `STORE_TYPE`                       | `sys.store.type`                                    | `local`                           |
 | 存储         | `STORE_ROOT`                       | `sys.store.root`                                    | `store`                           |
@@ -193,7 +191,7 @@ develop profile 相对内置默认值的差异（完整见 `sfc-core/src/main/co
 
 - 数据源改用 SQLite：`jdbc:sqlite:./xyy.db`（文件位于启动工作目录），`spring.jpa.database=default` 并打印 SQL；
 - 模板缓存关闭，`com.sfc` / `com.xiaotao` / `com.saltedfishcloud` 等日志级别为 `debug`；
-- 缓存与资源锁改用进程内实现（`cache-provider=local`、`lock-provider=local`），RPC 走 MQ（`rpc-provider=mq`）；
+- 缓存与资源锁改用进程内实现（`cache-provider=local`、`lock-provider=local`）；
 - 存储根目录使用默认值（`store` / `public`）；如需把开发数据与发布数据隔离，可在 `config-local.yml` 中覆盖为
   `store/dev/root` 与 `store/dev/public`（原 `application-develop-mysql.yml` 的默认值）；
 - 内置开发用 JWT 默认值（可用 `SFC_JWT_SECRET` 覆盖），local 注册中心外部注册密码默认 `114514`；
@@ -225,7 +223,6 @@ sys:
   service:
     cache-provider: redis
     lock-provider: redisson
-    rpc-provider: redis
 
 # 2) 开发时直接加载本地插件工程（路径相对仓库根）
 plugin:
@@ -239,10 +236,9 @@ plugin:
 
 - 本地开发：直接使用 `--spring.profiles.active=develop`（内置 SQLite + 进程内缓存/锁），无需启动 MySQL 与 Redis。
 - 正式部署不推荐关闭 Redis；如确需，设置 `REDIS_ENABLED=false`，并把 `CACHE_PROVIDER` / `LOCK_PROVIDER` 改为 `local`、
-  `MQ_PROVIDER` 改为 `local`（需启用 `sfc-ext-local-mq` 插件）、`RPC_PROVIDER` 改为 `mq`。`pre-release/config.yml`
-  的注释中有对应示例。
-- 注意：MQ 默认仍为 `redis`；完全离线运行需启用 `sfc-ext-local-mq` 插件，并把 `mq-provider` 改为 `local`（`rpc-provider` 保持
-  `mq`，即基于本地 MQ 实现）。
+  `MQ_PROVIDER` 改为 `local`（需启用 `sfc-ext-local-mq` 插件）。`pre-release/config.yml` 的注释中有对应示例。
+- 注意：MQ 默认仍为 `redis`；完全离线运行需启用 `sfc-ext-local-mq` 插件，并把 `mq-provider` 改为 `local`。
+  RPC 基于消息队列实现，`mq-provider=local` 时仅支持单实例部署。
 
 ## 6. JWT 会话密钥（必须配置）
 
@@ -294,6 +290,6 @@ sfc:
 | 连 Redis  | `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB`                                                                         | 默认 `127.0.0.1` / `6379` / `0`            |
 | 必填密钥 1   | `SFC_JWT_SECRET`（`sys.jwt-secret`）                                                                               | 恰好 32 字符                                 |
 | 必填密钥 2   | `SFC_INTERNAL_KEY`（`sfc.internal.key`）                                                                           | 不少于 32 字符                                |
-| 关闭 Redis | `REDIS_ENABLED=false` + `CACHE_PROVIDER=local` + `LOCK_PROVIDER=local` + `MQ_PROVIDER=local` + `RPC_PROVIDER=mq` | MQ 的 local 需 `sfc-ext-local-mq` 插件       |
+| 关闭 Redis | `REDIS_ENABLED=false` + `CACHE_PROVIDER=local` + `LOCK_PROVIDER=local` + `MQ_PROVIDER=local`                     | MQ 的 local 需 `sfc-ext-local-mq` 插件       |
 | 存储目录     | `STORE_ROOT` / `PUBLIC_ROOT`                                                                                     | 默认 `store` / `public`                    |
 | 本地开发     | `--spring.profiles.active=develop`                                                                               | SQLite + 进程内缓存/锁                         |

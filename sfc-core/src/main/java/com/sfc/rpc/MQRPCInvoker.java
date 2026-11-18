@@ -10,7 +10,6 @@ import com.sfc.common.utils.SfcMapperHolder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -24,14 +23,13 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 基于 {@link MQService} 的 RPC 调用器实现。
+ * 基于 {@link MQService} 的 RPC 调用器实现，是系统当前唯一的 RPC 实现。
  * <p>
  * 该实现通过广播主题发送 RPC 请求，并通过按请求 ID 创建的临时消息队列接收响应，
  * 可配合 Redis MQ、本地内存 MQ 等不同 {@link MQService} 实现使用。
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "sys.service", name = "rpc-provider", havingValue = "mq")
 public class MQRPCInvoker implements RPCInvoker {
     /**
      * RPC 请求广播主题名称。
@@ -218,6 +216,7 @@ public class MQRPCInvoker implements RPCInvoker {
 
     /**
      * 订阅指定请求的响应消息队列。
+     * <p>订阅发生在发送请求之前，因此只需消费订阅之后新到达的响应消息。</p>
      *
      * @param request RPC 请求
      * @return 响应订阅上下文
@@ -228,7 +227,9 @@ public class MQRPCInvoker implements RPCInvoker {
         String group = RESPONSE_GROUP_PREFIX + request.getRequestId() + '_' + idCode;
         BlockingQueue<Object> responseQueue = new LinkedBlockingQueue<>();
         mqService.createQueue(responseKey);
-        long subscriptionId = mqService.subscribeMessageQueue(responseKey, group, MQOffsetStrategy.AT_HEAD, null,
+        // 必须从尾部（只消费新消息）开始订阅：Redis Stream 消费组下 AT_HEAD 对应 "0-0"，
+        // 只会读取该消费者自己的待确认消息，无法收到订阅之后推送的响应，会导致 RPC 一直等待到超时。
+        long subscriptionId = mqService.subscribeMessageQueue(responseKey, group, MQOffsetStrategy.AT_TAIL, null,
                 message -> responseQueue.add(message.getBody()));
         return new ResponseSubscriptionContext(responseKey, subscriptionId, responseQueue);
     }
