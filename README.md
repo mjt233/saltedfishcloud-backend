@@ -146,6 +146,7 @@ docker compose up -d --build
 | `sfc-ext-sftp-store`     | SFTP 存储挂载                    |
 | `sfc-ext-ftp-store`      | FTP 存储挂载                     |
 | `sfc-ext-local-mq`       | 提供基于本地内存的消息队列实现              |
+| `sfc-ext-rocketmq`       | 提供基于 Apache RocketMQ 的消息队列实现   |
 | `sfc-ext-mcp`            | 提供 MCP 服务，让AI Agent获得操作网盘的能力 |
 | `sfc-ext-samba-store`    | Samba 存储挂载                   |
 | `sfc-ext-webdav-store`   | 外部 WebDAV 存储挂载               |

@@ -135,7 +135,19 @@
 #     # 资源锁 provider：redisson（默认）/ local（仅当前服务实例内生效，且不注入 Redisson）
 #     lock-provider: "${LOCK_PROVIDER:redisson}"
 #     # MQ provider：redis（默认）/ local（需 sfc-ext-local-mq 插件，仅单 JVM 进程内消息语义）
+#     #             / rocketmq（需 sfc-ext-rocketmq 插件）
 #     mq-provider: "${MQ_PROVIDER:redis}"
+#     # 安装了 sfc-ext-rocketmq 插件且 mq-provider=rocketmq 时生效
+#     rocketmq:
+#       # NameServer 地址，多个地址使用分号分隔
+#       name-server: "${SYS_SERVICE_ROCKETMQ_NAME_SERVER:127.0.0.1:9876}"
+#       # 主题与消费组名称前缀，避免与同一集群中的其他应用重名
+#       name-prefix: "sfc"
+#       # 是否通过管理端接口创建与删除主题；关闭后需 Broker 开启 autoCreateTopicEnable 或预先创建主题
+#       admin-enabled: true
+#       # ACL 认证，未开启 ACL 时留空
+#       access-key: "${ROCKETMQ_ACCESS_KEY:}"
+#       secret-key: "${ROCKETMQ_SECRET_KEY:}"
 #   store:
 #     # 压缩文件操作使用的文件编码格式，留空使用系统默认编码（Linux: UTF-8，Windows: GBK）
 #     archive-encoding: "${ARCHIVE_ENCODING:}"

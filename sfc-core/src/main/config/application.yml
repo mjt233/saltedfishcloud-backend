@@ -137,6 +137,7 @@ sys:
     # 资源锁 provider：redisson（默认）/ local（仅当前服务实例内生效，且不注入 Redisson）
     lock-provider: "${LOCK_PROVIDER:redisson}"
     # MQ provider：redis（默认）/ local（需 sfc-ext-local-mq 插件，仅单 JVM 进程内消息语义）
+    #             / rocketmq（需 sfc-ext-rocketmq 插件，NameServer 等配置见 sys.service.rocketmq）
     mq-provider: "${MQ_PROVIDER:redis}"
   store:
     # 压缩文件操作使用的文件编码格式，留空使用系统默认编码（Linux: UTF-8，Windows: GBK）
