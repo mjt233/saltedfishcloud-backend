@@ -9,8 +9,8 @@ import com.sfc.ext.rocketmq.config.RocketMQProperties;
 import com.xiaotao.saltedfishcloud.enums.MQOffsetStrategy;
 import com.xiaotao.saltedfishcloud.model.MQMessage;
 import com.xiaotao.saltedfishcloud.model.vo.MQMessageRecord;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.Topic;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.mq.Topic;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.acl.common.AclClientRPCHook;
 import org.apache.rocketmq.acl.common.SessionCredentials;
@@ -150,31 +150,6 @@ public class RocketMQService implements MQService, AutoCloseable {
         } else {
             this.rpcHook = null;
         }
-    }
-
-    @Override
-    public void sendBroadcast(String topic, Object msg) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public <T> void sendBroadcast(Topic<T> topic, T msg) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public <T> long subscribeBroadcast(Topic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public long subscribeBroadcast(String topic, Consumer<MQMessage> consumer) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public void unsubscribe(Long id) {
-        throw new UnsupportedOperationException();
     }
 
     @Override

@@ -6,8 +6,8 @@ import com.xiaotao.saltedfishcloud.constant.MQTopicConstants;
 import com.xiaotao.saltedfishcloud.model.ClusterNodeInfo;
 import com.xiaotao.saltedfishcloud.model.RequestParam;
 import com.xiaotao.saltedfishcloud.model.po.UserPrincipal;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.Topic;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.Topic;
 import com.xiaotao.saltedfishcloud.utils.JwtUtils;
 import com.sfc.common.utils.SfcMapperHolder;
 import com.xiaotao.saltedfishcloud.utils.PathUtils;
@@ -46,7 +46,7 @@ public class ClusterServiceImpl implements ClusterService, InitializingBean {
     private CacheService cacheService;
 
     @Autowired
-    private MQService mqService;
+    private BroadcastService broadcastService;
 
     @Autowired
     private Environment environment;
@@ -169,14 +169,14 @@ public class ClusterServiceImpl implements ClusterService, InitializingBean {
         cacheService.expire(getKey(), 10, TimeUnit.SECONDS);
         if (success) {
             Topic<ClusterNodeInfo> clusterNodeOnline = MQTopicConstants.CLUSTER_NODE_ONLINE;
-            mqService.sendBroadcast(clusterNodeOnline, self);
+            broadcastService.sendBroadcast(clusterNodeOnline, self);
         }
 
     }
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        mqService.subscribeBroadcast(MQTopicConstants.CLUSTER_NODE_ONLINE, msg -> log.info("[集群管理]集群节点上线:{}", msg.body()));
+        broadcastService.subscribeBroadcast(MQTopicConstants.CLUSTER_NODE_ONLINE, msg -> log.info("[集群管理]集群节点上线:{}", msg.body()));
         registerSelf();
     }
 

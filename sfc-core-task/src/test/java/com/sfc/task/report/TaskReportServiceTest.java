@@ -10,7 +10,8 @@ import com.sfc.task.repo.AsyncTaskLogRecordRepo;
 import com.sfc.task.repo.AsyncTaskRecordRepo;
 import com.sfc.task.schedule.TaskScheduleConstants;
 import com.xiaotao.saltedfishcloud.cache.CacheService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +43,8 @@ class TaskReportServiceTest {
 
     private MQService mqService;
 
+    private BroadcastService broadcastService;
+
     private TaskCheckpointService checkpointService;
 
     private TaskReportService service;
@@ -52,9 +55,10 @@ class TaskReportServiceTest {
         logRecordRepo = mock(AsyncTaskLogRecordRepo.class);
         TaskLogBufferService logBufferService = mock(TaskLogBufferService.class);
         mqService = mock(MQService.class);
+        broadcastService = mock(BroadcastService.class);
         CacheService cacheService = mock(CacheService.class);
         checkpointService = mock(TaskCheckpointService.class);
-        service = new TaskReportService(taskRecordRepo, logRecordRepo, logBufferService, mqService,
+        service = new TaskReportService(taskRecordRepo, logRecordRepo, logBufferService, mqService, broadcastService,
                 cacheService, checkpointService);
         when(logBufferService.drain(anyLong())).thenReturn(List.of());
     }
@@ -93,7 +97,7 @@ class TaskReportServiceTest {
         assertTrue(result);
         verify(taskRecordRepo).requeueDetached(10L);
         verify(taskRecordRepo, never()).abandonAndRequeue(anyLong(), anyInt());
-        verify(mqService).sendBroadcast(eq(TaskMQTopic.TASK_PUBLISH), eq(10L));
+        verify(broadcastService).sendBroadcast(eq(TaskMQTopic.TASK_PUBLISH), eq(10L));
         verify(checkpointService, never()).delete(any());
         verify(logRecordRepo).save(any(AsyncTaskLogRecord.class));
     }
@@ -180,7 +184,7 @@ class TaskReportServiceTest {
         verify(taskRecordRepo).abandonAndRequeue(2L, TaskScheduleConstants.MAX_RETRY);
         verify(taskRecordRepo, never()).abandonAndRequeue(eq(1L), anyInt());
         verify(checkpointService, never()).delete(any());
-        verify(mqService, times(2)).sendBroadcast(eq(TaskMQTopic.TASK_PUBLISH), any());
+        verify(broadcastService, times(2)).sendBroadcast(eq(TaskMQTopic.TASK_PUBLISH), any());
     }
 
     /**

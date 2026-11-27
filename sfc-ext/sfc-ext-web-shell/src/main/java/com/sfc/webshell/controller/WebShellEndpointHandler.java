@@ -8,7 +8,8 @@ import com.sfc.webshell.service.ShellExecuteRPCService;
 import com.sfc.webshell.service.ShellExecuteService;
 import com.sfc.common.exception.SfcJsonException;
 import com.xiaotao.saltedfishcloud.model.po.UserPrincipal;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import com.xiaotao.saltedfishcloud.utils.SpringContextUtils;
 import com.sfc.cloud.data.validation.SfcUIDValidator;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -27,7 +28,16 @@ public class WebShellEndpointHandler {
     private ShellExecuteService shellExecuteService;
     private RPCRegistry rpcRegistry;
 
+    private BroadcastService broadcastService;
+
     private MQService mqService;
+
+    private BroadcastService getBroadcastService() {
+        if (broadcastService == null) {
+            broadcastService = SpringContextUtils.getContext().getBean(BroadcastService.class);
+        }
+        return broadcastService;
+    }
 
     private MQService getMqService() {
         if (mqService == null) {
@@ -94,10 +104,10 @@ public class WebShellEndpointHandler {
                 } catch (IOException ignore) { }
             }
         });
-        long broadcastSubscribeId = getMqService().subscribeBroadcast(WebShellMQTopic.Prefix.EXIT_BROADCAST + sessionId, msg -> {
+        long broadcastSubscribeId = getBroadcastService().subscribeBroadcast(WebShellMQTopic.Prefix.EXIT_BROADCAST + sessionId, msg -> {
             isClosed = true;
             getMqService().unsubscribeMessageQueue(mqSubscribeId);
-            getMqService().unsubscribe(broadcastSubscribeIdMap.get(session.getId()));
+            getBroadcastService().unsubscribe(broadcastSubscribeIdMap.get(session.getId()));
             try {
                 session.close();
             } catch (IOException ignore) { }
@@ -119,7 +129,7 @@ public class WebShellEndpointHandler {
             getShellExecutor().unsubscribeOutput(subscribeId);
         }
         if (broadcastSubscribeId != null) {
-            getMqService().unsubscribe(broadcastSubscribeId);
+            getBroadcastService().unsubscribe(broadcastSubscribeId);
         }
     }
 

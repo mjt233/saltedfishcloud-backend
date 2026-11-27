@@ -17,7 +17,8 @@ import com.sfc.task.schedule.TaskScheduleConstants;
 import com.sfc.common.utils.SfcStringUtils;
 import com.xiaotao.saltedfishcloud.cache.CacheKeyPrefixes;
 import com.xiaotao.saltedfishcloud.cache.CacheService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -55,6 +56,8 @@ public class TaskReportService {
     private final TaskLogBufferService logBufferService;
 
     private final MQService mqService;
+
+    private final BroadcastService broadcastService;
 
     private final CacheService cacheService;
 
@@ -213,7 +216,7 @@ public class TaskReportService {
             if (taskRecordRepo.requeueDetached(param.taskId()) > 0) {
                 log.warn("{}任务 {}-{} 已挂起并重新排队（不消耗重试次数）",
                         LOG_PREFIX, record.getName(), record.getId());
-                mqService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, param.taskId());
+                broadcastService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, param.taskId());
                 return true;
             }
             log.warn("{}任务 {}-{} 挂起时已不在运行中（可能已被取消或回收）",
@@ -223,7 +226,7 @@ public class TaskReportService {
 
         if (taskRecordRepo.abandonAndRequeue(param.taskId(), TaskScheduleConstants.MAX_RETRY) > 0) {
             log.warn("{}任务 {}-{} 被放弃执行，已重置为等待重试", LOG_PREFIX, record.getName(), record.getId());
-            mqService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, param.taskId());
+            broadcastService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, param.taskId());
             return true;
         }
         markFailedIfRetryExceeded(record);
@@ -288,7 +291,7 @@ public class TaskReportService {
                     if (taskRecordRepo.requeueDetached(record.getId()) > 0) {
                         log.warn("{}任务 {}-{} 执行者失联，已按检查点重新排队（不消耗重试次数）: {}",
                                 LOG_PREFIX, record.getName(), record.getId(), reason);
-                        mqService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, record.getId());
+                        broadcastService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, record.getId());
                     } else {
                         markFailedIfRetryExceeded(record);
                     }
@@ -297,7 +300,7 @@ public class TaskReportService {
                 if (taskRecordRepo.abandonAndRequeue(record.getId(), TaskScheduleConstants.MAX_RETRY) > 0) {
                     log.warn("{}任务 {}-{} 执行者失联，已重置为等待重试: {}",
                             LOG_PREFIX, record.getName(), record.getId(), reason);
-                    mqService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, record.getId());
+                    broadcastService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, record.getId());
                 } else {
                     markFailedIfRetryExceeded(record);
                 }
@@ -445,7 +448,7 @@ public class TaskReportService {
      */
     private void notifyTaskExit(AsyncTaskRecord record) {
         try {
-            mqService.sendBroadcast(TaskMQTopic.Get.ASYNC_TASK_EXIT(record.getId()), record);
+            broadcastService.sendBroadcast(TaskMQTopic.Get.ASYNC_TASK_EXIT(record.getId()), record);
         } catch (Exception e) {
             log.error("{}广播任务退出事件失败: {}-{}", LOG_PREFIX, record.getName(), record.getId(), e);
         }

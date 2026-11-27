@@ -16,7 +16,8 @@ import com.sfc.task.report.TaskReportService;
 import com.sfc.task.repo.AsyncTaskLogRecordRepo;
 import com.sfc.task.repo.AsyncTaskRecordRepo;
 import com.sfc.task.worker.TaskInterruptRouter;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import com.xiaotao.saltedfishcloud.utils.ResourceUtils;
 import com.xiaotao.saltedfishcloud.utils.SecureUtils;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +63,8 @@ public class DefaultAsyncTaskManagerImpl implements AsyncTaskManager {
 
     private final MQService mqService;
 
+    private final BroadcastService broadcastService;
+
     private final TaskInterruptRouter interruptRouter;
 
     private final TaskLogBufferService logBufferService;
@@ -99,7 +102,7 @@ public class DefaultAsyncTaskManagerImpl implements AsyncTaskManager {
         record.setClaimedAt(null);
         record.setLastReportAt(null);
         repo.save(record);
-        mqService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, record.getId());
+        broadcastService.sendBroadcast(TaskMQTopic.TASK_PUBLISH, record.getId());
         log.info("{}提交任务 {}-{}，类型: {}，优先级: {}", LOG_PREFIX, record.getName(), record.getId(),
                 record.getTaskType(), record.getPriority());
     }
@@ -251,7 +254,7 @@ public class DefaultAsyncTaskManagerImpl implements AsyncTaskManager {
         // 订阅异步任务完成事件，收到该事件后则对锁进行解锁
         AtomicReference<AsyncTaskRecord> resRef = new AtomicReference<>();
         AtomicReference<Exception> exceptionRef = new AtomicReference<>();
-        long subscribeId = mqService.subscribeBroadcast(ASYNC_TASK_EXIT(taskId), msg -> {
+        long subscribeId = broadcastService.subscribeBroadcast(ASYNC_TASK_EXIT(taskId), msg -> {
             try {
                 resRef.set(msg.body());
             } catch (Exception e) {
@@ -276,7 +279,7 @@ public class DefaultAsyncTaskManagerImpl implements AsyncTaskManager {
             }
             return resRef.get();
         } finally {
-            mqService.unsubscribe(subscribeId);
+            broadcastService.unsubscribe(subscribeId);
         }
     }
 

@@ -4,8 +4,8 @@ import com.sfc.ext.localmq.config.LocalMQProperties;
 import com.xiaotao.saltedfishcloud.enums.MQOffsetStrategy;
 import com.xiaotao.saltedfishcloud.model.MQMessage;
 import com.xiaotao.saltedfishcloud.model.vo.MQMessageRecord;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.Topic;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.mq.Topic;
 import com.sfc.common.utils.SfcClassUtils;
 import com.sfc.common.utils.SfcMapperHolder;
 import com.sfc.common.utils.SfcTypeUtils;
@@ -23,24 +23,14 @@ import java.util.function.Consumer;
  */
 public class LocalMQService implements MQService, AutoCloseable {
     /**
-     * 广播与队列订阅者 ID 生成器。
+     * 队列订阅者 ID 生成器。
      */
     private final AtomicLong subscriberIdGenerator = new AtomicLong(1);
-
-    /**
-     * 服务生命周期监视器。
-     */
-    private final Object lifecycleMonitor = new Object();
 
     /**
      * 本地队列服务关闭状态。
      */
     private final AtomicBoolean shutdown = new AtomicBoolean(false);
-
-    /**
-     * 广播订阅注册中心。
-     */
-    private final LocalMQBroadcastRegistry broadcastRegistry = new LocalMQBroadcastRegistry();
 
     /**
      * 本地队列协调器。
@@ -60,43 +50,6 @@ public class LocalMQService implements MQService, AutoCloseable {
      */
     public LocalMQService() {
         this.queueCoordinator = new LocalMQQueueCoordinator(subscriberIdGenerator, shutdown, new LocalMQProperties());
-    }
-
-    @Override
-    public void sendBroadcast(String topic, Object msg) {
-        broadcastRegistry.sendBroadcast(topic, msg);
-    }
-
-    @Override
-    public <T> void sendBroadcast(Topic<T> topic, T msg) {
-        sendBroadcast(topic.getTopic(), msg);
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public <T> long subscribeBroadcast(Topic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
-        Class<?> clazz = SfcClassUtils.getTypeParameterBySuperClass(topic);
-        return subscribeBroadcast(topic.getTopic(), message -> consumer.accept(
-                new MQMessageRecord<>(message.getTopic(), (T) SfcTypeUtils.convert(clazz, message.getBody()))
-        ));
-    }
-
-    @Override
-    public long subscribeBroadcast(String topic, Consumer<MQMessage> consumer) {
-        synchronized (lifecycleMonitor) {
-            ensureServiceRunning();
-            long subscriberId = subscriberIdGenerator.getAndIncrement();
-            broadcastRegistry.subscribe(topic, subscriberId, consumer);
-            return subscriberId;
-        }
-    }
-
-    @Override
-    public void unsubscribe(Long id) {
-        if (queueCoordinator.unsubscribeMessageQueue(id)) {
-            return;
-        }
-        broadcastRegistry.unsubscribe(id);
     }
 
     @Override
@@ -167,9 +120,6 @@ public class LocalMQService implements MQService, AutoCloseable {
         if (!shutdown.compareAndSet(false, true)) {
             return;
         }
-        synchronized (lifecycleMonitor) {
-            broadcastRegistry.clear();
-        }
         queueCoordinator.shutdown();
     }
 
@@ -197,15 +147,6 @@ public class LocalMQService implements MQService, AutoCloseable {
             return SfcMapperHolder.parseAsJson(body, targetType);
         } catch (IOException e) {
             throw new IllegalStateException("无法将消息体转换为 " + targetType.getName(), e);
-        }
-    }
-
-    /**
-     * 确保本地消息队列服务尚未关闭。
-     */
-    private void ensureServiceRunning() {
-        if (shutdown.get()) {
-            throw new IllegalStateException("本地消息队列服务已关闭，无法创建新的广播订阅");
         }
     }
 }

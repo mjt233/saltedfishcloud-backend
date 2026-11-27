@@ -15,7 +15,7 @@ import com.xiaotao.saltedfishcloud.model.json.JsonResultModel;
 import com.xiaotao.saltedfishcloud.model.po.UserPrincipal;
 import com.xiaotao.saltedfishcloud.model.vo.SystemOverviewVO;
 import com.xiaotao.saltedfishcloud.service.ClusterService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
 import com.xiaotao.saltedfishcloud.service.file.DiskFileSystemManager;
 import com.xiaotao.saltedfishcloud.utils.JwtUtils;
 import com.sfc.common.utils.SfcMapperHolder;
@@ -47,7 +47,7 @@ public class AdminServiceImpl implements AdminService, InitializingBean {
     @Resource
     private DiskFileSystemManager diskFileSystemManager;
     @Resource
-    private MQService mqService;
+    private BroadcastService broadcastService;
     @Resource
     private ClusterService clusterService;
     @Resource
@@ -245,7 +245,7 @@ public class AdminServiceImpl implements AdminService, InitializingBean {
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        mqService.subscribeBroadcast(MQTopicConstants.RESTART, msg -> doRestart());
+        broadcastService.subscribeBroadcast(MQTopicConstants.RESTART, msg -> doRestart());
     }
 
     @Override
@@ -253,7 +253,7 @@ public class AdminServiceImpl implements AdminService, InitializingBean {
         if (!withCluster) {
             doRestart();
         } else {
-            mqService.sendBroadcast(MQTopicConstants.RESTART, "");
+            broadcastService.sendBroadcast(MQTopicConstants.RESTART, "");
         }
     }
 }

@@ -3,7 +3,8 @@ package com.sfc.ext.rocketmq.config;
 import com.sfc.common.exception.SfcJsonException;
 import com.sfc.common.utils.SfcStringUtils;
 import com.sfc.ext.rocketmq.core.RocketMQService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -11,13 +12,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * RocketMQ {@link MQService} 插件自动配置。
+ * RocketMQ {@link MQService} 与 {@link BroadcastService} 插件自动配置。
  * <p>
- * 当 {@code sys.service.mq-provider=rocketmq} 时，由插件侧提供 RocketMQ 消息队列实现。
+ * 当 {@code sys.service.mq-provider=rocketmq} 时提供 RocketMQ 消息队列实现；
  */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(prefix = "sys.service", name = "mq-provider", havingValue = "rocketmq")
 @EnableConfigurationProperties(RocketMQProperties.class)
 public class RocketMQAutoConfiguration {
 
@@ -28,6 +28,7 @@ public class RocketMQAutoConfiguration {
      * @return RocketMQ 消息队列服务实现
      */
     @Bean(destroyMethod = "close")
+    @ConditionalOnProperty(prefix = "sys.service", name = "mq-provider", havingValue = "rocketmq")
     public MQService rocketMQService(RocketMQProperties properties) {
         if (!SfcStringUtils.hasText(properties.getNameServer())) {
             throw new SfcJsonException(500, "使用 RocketMQ 作为消息队列时必须配置 sys.service.rocketmq.name-server");
@@ -46,5 +47,16 @@ public class RocketMQAutoConfiguration {
         log.info("=========== 正在使用 RocketMQ 消息队列实现 ===========");
         log.info("RocketMQ NameServer: {}", properties.getNameServer());
         return new RocketMQService(properties);
+    }
+
+    /**
+     * 注册 RocketMQ 广播服务。
+     *
+     * @return RocketMQ 广播服务实现
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = "sys.service", name = "broadcast-provider", havingValue = "rocketmq")
+    public BroadcastService rocketMQBroadcastService() {
+        throw new UnsupportedOperationException("unsupported broadcast-provider: rocketmq ");
     }
 }

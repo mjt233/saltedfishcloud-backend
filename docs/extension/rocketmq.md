@@ -27,7 +27,9 @@ MQ_PROVIDER=rocketmq
 SYS_SERVICE_ROCKETMQ_NAME_SERVER=127.0.0.1:9876
 ```
 
-> 只有 `sys.service.mq-provider=rocketmq` 时插件才会创建 `MQService`。默认值仍为 `redis`。
+> 只有 `sys.service.mq-provider=rocketmq` 时插件才会创建 `MQService`；只有 `sys.service.broadcast-provider=rocketmq` 时才会创建 `BroadcastService`。两者默认值均为 `redis`。
+>
+> 当前 RocketMQ 广播实现尚未支持，`BroadcastService` 的相关操作会抛出 `UnsupportedOperationException`；如需使用广播功能，请将 `broadcast-provider` 保持为 `redis` 或改为 `local`（仅单实例）。
 
 ## 配置项
 

@@ -8,7 +8,7 @@ import com.sfc.staticpublish.model.property.StaticPublishProperty;
 import com.sfc.staticpublish.service.StaticPublishService;
 import com.sfc.staticpublish.servlet.DispatchServlet;
 import com.xiaotao.saltedfishcloud.service.ClusterService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
 import com.xiaotao.saltedfishcloud.service.config.ConfigService;
 import com.xiaotao.saltedfishcloud.utils.PoolUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -71,7 +71,7 @@ public class StaticPublishServiceImpl implements StaticPublishService, Applicati
     private ConfigService configService;
 
     @Autowired
-    private MQService mqService;
+    private BroadcastService broadcastService;
 
     @Autowired
     private ClusterService clusterService;
@@ -159,13 +159,13 @@ public class StaticPublishServiceImpl implements StaticPublishService, Applicati
                     long now = System.currentTimeMillis();
                     // 防抖5s触发
                     if (now - lastSend.get() > 5000) {
-                        mqService.sendBroadcast(MQ_TOPIC_PROPERTY_CHANGE, "");
+                        broadcastService.sendBroadcast(MQ_TOPIC_PROPERTY_CHANGE, "");
                         lastSend.set(now);
                     }
                 }
             });
 
-            mqService.subscribeBroadcast(MQ_TOPIC_PROPERTY_CHANGE, msg -> {
+            broadcastService.subscribeBroadcast(MQ_TOPIC_PROPERTY_CHANGE, msg -> {
                 try {
                     log.info("{}配置发生变更，服务重启中...", LOG_PREFIX);
                     if (isRunning()) {

@@ -23,27 +23,27 @@ class LocalMQServiceTest {
     @Test
     @DisplayName("测试广播发送与广播订阅")
     void sendBroadcast() throws Exception {
-        try(LocalMQService mqService = new LocalMQService()) {
+        try(LocalBroadcastService broadcastService = new LocalBroadcastService()) {
             AtomicInteger consumeNum = new AtomicInteger(0);
-            long id1 = mqService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
+            long id1 = broadcastService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
                 consumeNum.incrementAndGet();
                 assertEquals("key", msg.body().getName());
                 assertEquals("value", msg.body().getValue());
             });
-            long id2 = mqService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
+            long id2 = broadcastService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
                 consumeNum.incrementAndGet();
                 assertEquals("key", msg.body().getName());
                 assertEquals("value", msg.body().getValue());
             });
 
             // 发送广播，触发2次回调
-            mqService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, NameValueType.<String>builder()
+            broadcastService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, NameValueType.<String>builder()
                     .name("key")
                     .value("value")
                     .build());
 
             // 广播发了之后才加的订阅，不应该被触发
-            long id3 = mqService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
+            long id3 = broadcastService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
                 consumeNum.incrementAndGet();
                 assertEquals("key", msg.body().getName());
                 assertEquals("value", msg.body().getValue());
@@ -52,16 +52,16 @@ class LocalMQServiceTest {
 
 
             // 再发一次广播，触发3次回调，计数+3
-            mqService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, NameValueType.<String>builder()
+            broadcastService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, NameValueType.<String>builder()
                     .name("key")
                     .value("value")
                     .build());
             assertEquals(5, consumeNum.get());
 
 
-            mqService.unsubscribe(id2);
+            broadcastService.unsubscribe(id2);
             // 再发一次广播，触发2次回调，计数+2
-            mqService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, NameValueType.<String>builder()
+            broadcastService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, NameValueType.<String>builder()
                     .name("key")
                     .value("value")
                     .build());
@@ -299,7 +299,7 @@ class LocalMQServiceTest {
 
             long id2 = mqService.subscribeMessageQueue(MQTopicConstants.CONFIG_CHANGE, "g2", record -> {
             });
-            mqService.unsubscribe(id1);
+            mqService.unsubscribeMessageQueue(id1);
             assertTrue(queueStates.containsKey(topic), "存在订阅时，topic 不应该被销毁");
         }
 

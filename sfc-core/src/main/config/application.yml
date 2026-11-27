@@ -126,7 +126,7 @@ sys:
   # 未配置或长度不符时应用启动失败；启用网关时 sfc-gateway 必须注入完全相同的值。
   jwt-secret: "${SFC_JWT_SECRET:}"
   redis:
-    # Redis 是否启用。设为 false 可在不启动 Redis 的情况下运行（缓存/锁/MQ provider 需相应改为 local）
+    # Redis 是否启用。设为 false 可在不启动 Redis 的情况下运行（缓存/锁/MQ/广播 provider 需相应改为 local）
     enabled: "${REDIS_ENABLED:true}"
   # OIDC/OAuth2 授权服务器。端点路径均使用 OidcServerProperty 的代码默认值，无需在此配置
   oidc:
@@ -139,6 +139,9 @@ sys:
     # MQ provider：redis（默认）/ local（需 sfc-ext-local-mq 插件，仅单 JVM 进程内消息语义）
     #             / rocketmq（需 sfc-ext-rocketmq 插件，NameServer 等配置见 sys.service.rocketmq）
     mq-provider: "${MQ_PROVIDER:redis}"
+    # 广播 provider：redis（默认）/ local（需 sfc-ext-local-mq 插件，仅单 JVM 进程内广播）
+    #               / rocketmq（需 sfc-ext-rocketmq 插件）
+    broadcast-provider: "${BROADCAST_PROVIDER:redis}"
   store:
     # 压缩文件操作使用的文件编码格式，留空使用系统默认编码（Linux: UTF-8，Windows: GBK）
     archive-encoding: "${ARCHIVE_ENCODING:}"

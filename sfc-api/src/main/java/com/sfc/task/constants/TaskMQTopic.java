@@ -1,7 +1,7 @@
 package com.sfc.task.constants;
 
 import com.sfc.task.model.AsyncTaskRecord;
-import com.xiaotao.saltedfishcloud.service.mq.Topic;
+import com.xiaotao.saltedfishcloud.service.message.mq.Topic;
 
 /**
  * 异步任务相关的消息队列主题。

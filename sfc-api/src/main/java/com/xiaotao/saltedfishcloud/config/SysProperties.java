@@ -58,9 +58,9 @@ public class SysProperties implements InitializingBean {
          * 是否启用 Redis，配置项 {@code sys.redis.enabled}。
          * <p>默认值为 {@code true}；设置为 {@code false} 时允许在不启动 Redis 的情况下运行系统。</p>
          * <p>注意：禁用 Redis 会影响缓存（{@code sys.service.cache-provider} 需设置为 {@code local}）、
-         * 资源锁（{@code sys.service.lock-provider} 需设置为 {@code local}）与消息队列
-         * （{@code sys.service.mq-provider} 需设置为 {@code local}）；RPC 基于消息队列实现，
-         * {@code mq-provider=local} 时仅支持单实例部署。</p>
+         * 资源锁（{@code sys.service.lock-provider} 需设置为 {@code local}）与消息队列/广播
+         * （{@code sys.service.mq-provider}、{@code sys.service.broadcast-provider} 需设置为 {@code local}）；
+         * RPC 基于消息队列实现，{@code mq-provider=local} 时仅支持单实例部署。</p>
          */
         private boolean enabled = true;
     }
@@ -120,9 +120,14 @@ public class SysProperties implements InitializingBean {
         private String lockProvider = "redisson";
 
         /**
-         * 消息队列服务提供者，可选 redis 或 local。
+         * 消息队列服务提供者，可选 redis、local 或 rocketmq。
          */
         private String mqProvider = "redis";
+
+        /**
+         * 广播消息服务提供者，可选 redis、local 或 rocketmq。
+         */
+        private String broadcastProvider = "redis";
     }
 
 

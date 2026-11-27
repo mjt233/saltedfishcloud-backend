@@ -1,12 +1,14 @@
 package com.sfc.rpc;
 
 import com.sfc.ext.localmq.config.LocalMQProperties;
+import com.sfc.ext.localmq.core.LocalBroadcastService;
 import com.sfc.ext.localmq.core.LocalMQService;
 import com.sfc.rpc.exception.RPCIgnoreException;
 import com.xiaotao.saltedfishcloud.model.ClusterNodeInfo;
 import com.xiaotao.saltedfishcloud.model.RequestParam;
 import com.xiaotao.saltedfishcloud.service.ClusterService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
@@ -34,10 +36,11 @@ class MQRPCInvokerTest {
     @Test
     @DisplayName("基于MQService的RPC调用会命中匹配处理器")
     void callShouldReturnHandledResponseFromMatchingHandler() throws IOException {
-        try (LocalMQService mqService = createLocalMqService()) {
+        try (LocalMQService mqService = createLocalMqService();
+             LocalBroadcastService broadcastService = createLocalBroadcastService()) {
             ClusterService clusterService = createClusterService(2);
-            RPCManager pair1 = createRpcManager(mqService, clusterService);
-            RPCManager pair2 = createRpcManager(mqService, clusterService);
+            RPCManager pair1 = createRpcManager(mqService, broadcastService, clusterService);
+            RPCManager pair2 = createRpcManager(mqService, broadcastService, clusterService);
 
             pair1.getRegistry().registerRpcHandler("testFunc", request -> {
                 boolean handled = Integer.parseInt(request.getParam()) % 2 == 0;
@@ -82,10 +85,11 @@ class MQRPCInvokerTest {
     @Test
     @DisplayName("callAll会收集所有节点的响应")
     void callAllShouldCollectAllResponses() throws IOException {
-        try (LocalMQService mqService = createLocalMqService()) {
+        try (LocalMQService mqService = createLocalMqService();
+             LocalBroadcastService broadcastService = createLocalBroadcastService()) {
             ClusterService clusterService = createClusterService(2);
-            RPCManager pair1 = createRpcManager(mqService, clusterService);
-            RPCManager pair2 = createRpcManager(mqService, clusterService);
+            RPCManager pair1 = createRpcManager(mqService, broadcastService, clusterService);
+            RPCManager pair2 = createRpcManager(mqService, broadcastService, clusterService);
 
             pair1.getRegistry().registerRpcHandler("testFunc", ignored -> RPCResponse.success("handler-1"));
             pair2.getRegistry().registerRpcHandler("testFunc", ignored -> RPCResponse.ignore());
@@ -111,10 +115,11 @@ class MQRPCInvokerTest {
     @Test
     @DisplayName("所有节点忽略时抛出RPCIgnoreException")
     void callShouldThrowIgnoreExceptionWhenAllNodesIgnore() {
-        try (LocalMQService mqService = createLocalMqService()) {
+        try (LocalMQService mqService = createLocalMqService();
+             LocalBroadcastService broadcastService = createLocalBroadcastService()) {
             ClusterService clusterService = createClusterService(2);
-            RPCManager pair1 = createRpcManager(mqService, clusterService);
-            RPCManager pair2 = createRpcManager(mqService, clusterService);
+            RPCManager pair1 = createRpcManager(mqService, broadcastService, clusterService);
+            RPCManager pair2 = createRpcManager(mqService, broadcastService, clusterService);
 
             pair1.getRegistry().registerRpcHandler("testFunc", ignored -> RPCResponse.ignore());
             pair2.getRegistry().registerRpcHandler("testFunc", ignored -> RPCResponse.ignore());
@@ -141,10 +146,19 @@ class MQRPCInvokerTest {
         return new LocalMQService(new LocalMQProperties());
     }
 
+    /**
+     * 创建测试使用的本地广播服务实例。
+     *
+     * @return 本地广播服务实例
+     */
+    private LocalBroadcastService createLocalBroadcastService() {
+        return new LocalBroadcastService();
+    }
 
-    private RPCManager createRpcManager(MQService mqService, ClusterService clusterService) {
+
+    private RPCManager createRpcManager(MQService mqService, BroadcastService broadcastService, ClusterService clusterService) {
         RPCRegistryStore rpcRegistryStore = new RPCRegistryStore();
-        MQRPCInvoker rpcInvoker = new MQRPCInvoker(mqService, clusterService, rpcRegistryStore);
+        MQRPCInvoker rpcInvoker = new MQRPCInvoker(mqService, broadcastService, clusterService, rpcRegistryStore);
         DefaultRPCRegistry rpcRegistry = new DefaultRPCRegistry(rpcInvoker, rpcRegistryStore);
         return new RPCManager() {
             @Override

@@ -4,8 +4,7 @@ import com.xiaotao.saltedfishcloud.constant.MQTopicConstants;
 import com.xiaotao.saltedfishcloud.enums.ProtectLevel;
 import com.xiaotao.saltedfishcloud.model.config.SysCommonConfig;
 import com.xiaotao.saltedfishcloud.service.config.ConfigService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import lombok.Getter;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +27,7 @@ public class SysRuntimeConfig implements ApplicationRunner {
     private ConfigService configService;
 
     @Autowired
-    private MQService mqService;
+    private BroadcastService broadcastService;
 
     public static SysRuntimeConfig getInstance() {
         if (GLOBAL_HOLD_INST == null) {
@@ -66,7 +65,7 @@ public class SysRuntimeConfig implements ApplicationRunner {
         }
 
         // 发布保护模式切换消息
-        mqService.sendBroadcast(MQTopicConstants.PROTECT_LEVEL_SWITCH, level);
+        broadcastService.sendBroadcast(MQTopicConstants.PROTECT_LEVEL_SWITCH, level);
     }
 
     protected void changeProtectModeLevel(ProtectLevel level) {
@@ -89,7 +88,7 @@ public class SysRuntimeConfig implements ApplicationRunner {
      * 监听分布式集群中触发保护级别切换信号
      */
     private void listenStoreTypeChange() {
-        mqService.subscribeBroadcast(MQTopicConstants.PROTECT_LEVEL_SWITCH, msg -> {
+        broadcastService.subscribeBroadcast(MQTopicConstants.PROTECT_LEVEL_SWITCH, msg -> {
             ProtectLevel level = msg.body();
             log.debug("[Runtime Config]因消息通知,系统保护级别切换为：{}", level);
             changeProtectModeLevel(level);

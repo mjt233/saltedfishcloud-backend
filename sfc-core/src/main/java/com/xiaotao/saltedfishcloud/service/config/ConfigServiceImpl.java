@@ -14,7 +14,7 @@ import com.xiaotao.saltedfishcloud.ext.PluginManager;
 import com.xiaotao.saltedfishcloud.model.NameValueType;
 import com.xiaotao.saltedfishcloud.model.Pair;
 import com.sfc.common.model.PluginConfigNodeInfo;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
 import com.xiaotao.saltedfishcloud.utils.*;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -55,7 +55,7 @@ public class ConfigServiceImpl implements ConfigService, InitializingBean {
     private PluginManager pluginManager;
 
     @Resource
-    private MQService mqService;
+    private BroadcastService broadcastService;
 
     /**
      * 是否为开发环境
@@ -166,7 +166,7 @@ public class ConfigServiceImpl implements ConfigService, InitializingBean {
         }
         configDao.setConfigure(key, value);
         log.info("{}配置{}变更为 {}", LOG_PREFIX, key, value);
-        mqService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, new NameValueType<>(key, value));
+        broadcastService.sendBroadcast(MQTopicConstants.CONFIG_CHANGE, new NameValueType<>(key, value));
         return true;
     }
 
@@ -175,7 +175,7 @@ public class ConfigServiceImpl implements ConfigService, InitializingBean {
      */
     @EventListener(ApplicationStartedEvent.class)
     public void subscribeConfigSetEvent() {
-        mqService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
+        broadcastService.subscribeBroadcast(MQTopicConstants.CONFIG_CHANGE, msg -> {
             NameValueType<String> nameValue = msg.body();
             log.info("{}配置项{}设置值：{}", LOG_PREFIX, nameValue.getName(), nameValue.getValue());
             for (Consumer<String> c : configAfterSetListeners.getOrDefault(nameValue.getName(), Collections.emptyList())) {

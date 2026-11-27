@@ -4,7 +4,7 @@ import com.sfc.task.AsyncTaskConstants;
 import com.sfc.task.constants.TaskMQTopic;
 import com.sfc.task.model.AsyncTaskRecord;
 import com.sfc.task.repo.AsyncTaskRecordRepo;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
@@ -28,7 +28,7 @@ public class TaskClaimService implements InitializingBean {
 
     private final AsyncTaskRecordRepo taskRecordRepo;
 
-    private final MQService mqService;
+    private final BroadcastService broadcastService;
 
     /**
      * 长轮询等待监视器
@@ -37,9 +37,9 @@ public class TaskClaimService implements InitializingBean {
 
     private long subscribeId;
 
-    public TaskClaimService(AsyncTaskRecordRepo taskRecordRepo, MQService mqService) {
+    public TaskClaimService(AsyncTaskRecordRepo taskRecordRepo, BroadcastService broadcastService) {
         this.taskRecordRepo = taskRecordRepo;
-        this.mqService = mqService;
+        this.broadcastService = broadcastService;
     }
 
     @Override
@@ -47,7 +47,7 @@ public class TaskClaimService implements InitializingBean {
         // 订阅新任务发布广播，用于唤醒所有正在等待任务的执行者。
         // 订阅失败不阻断启动：认领会退化为按等待时长轮询，功能仍可用只是唤醒不及时。
         try {
-            this.subscribeId = mqService.subscribeBroadcast(TaskMQTopic.TASK_PUBLISH, ignored -> wakeupAll());
+            this.subscribeId = broadcastService.subscribeBroadcast(TaskMQTopic.TASK_PUBLISH, ignored -> wakeupAll());
         } catch (Throwable e) {
             log.error("{}订阅新任务发布广播失败，任务认领将退化为定时轮询", LOG_PREFIX, e);
         }
@@ -57,7 +57,7 @@ public class TaskClaimService implements InitializingBean {
     public void destroy() {
         if (subscribeId > 0) {
             try {
-                mqService.unsubscribe(subscribeId);
+                broadcastService.unsubscribe(subscribeId);
             } catch (Throwable ignored) {
                 // 停机阶段消息队列可能已不可用，忽略
             }

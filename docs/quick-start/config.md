@@ -113,6 +113,7 @@ java -jar sfc-core.jar --spring.config.import=file:config.yml --server.port=8087
 | `sys.service.cache-provider`                           | `redis`                                       | `CACHE_PROVIDER`                                         | 缓存实现，可选 `local`（进程内缓存）                         |
 | `sys.service.lock-provider`                            | `redisson`                                    | `LOCK_PROVIDER`                                          | 资源锁实现，可选 `local`（仅当前实例内生效）                     |
 | `sys.service.mq-provider`                              | `redis`                                       | `MQ_PROVIDER`                                            | 消息队列实现，可选 `local`（需启用 `sfc-ext-local-mq` 插件）或 `rocketmq`（需启用 `sfc-ext-rocketmq` 插件） |
+| `sys.service.broadcast-provider`                       | `redis`                                       | `BROADCAST_PROVIDER`                                     | 广播消息实现，可选 `local`（需启用 `sfc-ext-local-mq` 插件）或 `rocketmq`（需启用 `sfc-ext-rocketmq` 插件） |
 | `sys.service.rocketmq.name-server`                     | 空                                             | `SYS_SERVICE_ROCKETMQ_NAME_SERVER`                       | 安装 `sfc-ext-rocketmq` 且 `mq-provider=rocketmq` 时**必填**，多个地址使用分号分隔 |
 | `sys.store.archive-encoding`                           | 空（系统默认编码）                                     | `ARCHIVE_ENCODING`                                       | 压缩文件操作使用的编码                                    |
 | `sys.store.type`                                       | `local`                                       | `STORE_TYPE`                                             | 存储类型；`minio` / `hdfs` 需安装对应扩展插件                |
@@ -164,6 +165,7 @@ java -jar sfc-core.jar --spring.config.import=file:config.yml --server.port=8087
 | 服务实现       | `CACHE_PROVIDER`                   | `sys.service.cache-provider`                        | `redis`                           |
 | 服务实现       | `LOCK_PROVIDER`                    | `sys.service.lock-provider`                         | `redisson`                        |
 | 服务实现       | `MQ_PROVIDER`                      | `sys.service.mq-provider`                           | `redis`                           |
+| 服务实现       | `BROADCAST_PROVIDER`               | `sys.service.broadcast-provider`                    | `redis`                           |
 | 存储         | `ARCHIVE_ENCODING`                 | `sys.store.archive-encoding`                        | 空（系统默认编码）                         |
 | 存储         | `STORE_TYPE`                       | `sys.store.type`                                    | `local`                           |
 | 存储         | `STORE_ROOT`                       | `sys.store.root`                                    | `store`                           |
@@ -237,8 +239,8 @@ plugin:
 
 - 本地开发：直接使用 `--spring.profiles.active=develop`（内置 SQLite + 进程内缓存/锁），无需启动 MySQL 与 Redis。
 - 正式部署不推荐关闭 Redis；如确需，设置 `REDIS_ENABLED=false`，并把 `CACHE_PROVIDER` / `LOCK_PROVIDER` 改为 `local`、
-  `MQ_PROVIDER` 改为 `local`（需启用 `sfc-ext-local-mq` 插件）。`pre-release/config.yml` 的注释中有对应示例。
-- 注意：MQ 默认仍为 `redis`；完全离线运行需启用 `sfc-ext-local-mq` 插件，并把 `mq-provider` 改为 `local`。
+  `MQ_PROVIDER` / `BROADCAST_PROVIDER` 改为 `local`（需启用 `sfc-ext-local-mq` 插件）。`pre-release/config.yml` 的注释中有对应示例。
+- 注意：MQ 与广播默认仍为 `redis`；完全离线运行需启用 `sfc-ext-local-mq` 插件，并把 `mq-provider`、`broadcast-provider` 改为 `local`。
   RPC 基于消息队列实现，`mq-provider=local` 时仅支持单实例部署。
 
 ## 6. JWT 会话密钥（必须配置）
@@ -291,6 +293,6 @@ sfc:
 | 连 Redis  | `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB`                                                                         | 默认 `127.0.0.1` / `6379` / `0`            |
 | 必填密钥 1   | `SFC_JWT_SECRET`（`sys.jwt-secret`）                                                                               | 恰好 32 字符                                 |
 | 必填密钥 2   | `SFC_INTERNAL_KEY`（`sfc.internal.key`）                                                                           | 不少于 32 字符                                |
-| 关闭 Redis | `REDIS_ENABLED=false` + `CACHE_PROVIDER=local` + `LOCK_PROVIDER=local` + `MQ_PROVIDER=local`                     | MQ 的 local 需 `sfc-ext-local-mq` 插件       |
+| 关闭 Redis | `REDIS_ENABLED=false` + `CACHE_PROVIDER=local` + `LOCK_PROVIDER=local` + `MQ_PROVIDER=local` + `BROADCAST_PROVIDER=local` | MQ / 广播的 local 需 `sfc-ext-local-mq` 插件 |
 | 存储目录     | `STORE_ROOT` / `PUBLIC_ROOT`                                                                                     | 默认 `store` / `public`                    |
 | 本地开发     | `--spring.profiles.active=develop`                                                                               | SQLite + 进程内缓存/锁                         |

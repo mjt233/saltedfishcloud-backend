@@ -3,7 +3,7 @@ package com.xiaotao.saltedfishcloud.constant;
 import com.xiaotao.saltedfishcloud.enums.ProtectLevel;
 import com.xiaotao.saltedfishcloud.model.ClusterNodeInfo;
 import com.xiaotao.saltedfishcloud.model.NameValueType;
-import com.xiaotao.saltedfishcloud.service.mq.Topic;
+import com.xiaotao.saltedfishcloud.service.message.mq.Topic;
 
 /**
  * 消息队列订阅主题

@@ -5,7 +5,8 @@ import com.sfc.rpc.exception.RPCIgnoreException;
 import com.sfc.rpc.support.RPCContextHolder;
 import com.xiaotao.saltedfishcloud.enums.MQOffsetStrategy;
 import com.xiaotao.saltedfishcloud.service.ClusterService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
 import com.sfc.common.utils.SfcMapperHolder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -23,10 +24,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 基于 {@link MQService} 的 RPC 调用器实现，是系统当前唯一的 RPC 实现。
+ * 基于 {@link MQService} 与 {@link BroadcastService} 的 RPC 调用器实现，是系统当前唯一的 RPC 实现。
  * <p>
  * 该实现通过广播主题发送 RPC 请求，并通过按请求 ID 创建的临时消息队列接收响应，
- * 可配合 Redis MQ、本地内存 MQ 等不同 {@link MQService} 实现使用。
+ * 可配合 Redis MQ、本地内存 MQ 等不同实现使用。
  */
 @Slf4j
 @Component
@@ -50,6 +51,11 @@ public class MQRPCInvoker implements RPCInvoker {
      * RPC 消息队列服务。
      */
     private final MQService mqService;
+
+    /**
+     * RPC 广播消息服务。
+     */
+    private final BroadcastService broadcastService;
 
     /**
      * 集群服务。
@@ -76,12 +82,14 @@ public class MQRPCInvoker implements RPCInvoker {
      * 创建一个基于消息队列的 RPC 调用器。
      *
      * @param mqService         消息队列服务
+     * @param broadcastService  广播消息服务
      * @param clusterService    集群服务
      * @param rpcRegistryStore  RPC 共享注册存储
      */
     @Autowired
-    public MQRPCInvoker(MQService mqService, ClusterService clusterService, RPCRegistryStore rpcRegistryStore) {
+    public MQRPCInvoker(MQService mqService, BroadcastService broadcastService, ClusterService clusterService, RPCRegistryStore rpcRegistryStore) {
         this.mqService = mqService;
+        this.broadcastService = broadcastService;
         this.clusterService = clusterService;
         this.rpcRegistryStore = rpcRegistryStore;
         init();
@@ -154,7 +162,7 @@ public class MQRPCInvoker implements RPCInvoker {
      * 注册 RPC 请求广播监听器。
      */
     protected void registerMqRequestHandler() {
-        mqService.subscribeBroadcast(RPC_REQUEST_TOPIC, message -> {
+        broadcastService.subscribeBroadcast(RPC_REQUEST_TOPIC, message -> {
             try {
                 RPCRequest request = toRpcRequest(message.getBody());
                 RPCContextHolder.setRequest(request);
@@ -211,7 +219,7 @@ public class MQRPCInvoker implements RPCInvoker {
      */
     protected void sendRequest(RPCRequest request) throws JsonProcessingException {
         request.generateIdIfAbsent();
-        mqService.sendBroadcast(RPC_REQUEST_TOPIC, SfcMapperHolder.toJson(request));
+        broadcastService.sendBroadcast(RPC_REQUEST_TOPIC, SfcMapperHolder.toJson(request));
     }
 
     /**

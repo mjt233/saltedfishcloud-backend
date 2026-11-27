@@ -18,8 +18,9 @@ import com.sfc.common.model.json.SfcJsonResult;
 import com.xiaotao.saltedfishcloud.model.ClusterNodeInfo;
 import com.xiaotao.saltedfishcloud.model.RequestParam;
 import com.xiaotao.saltedfishcloud.service.ClusterService;
-import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.Topic;
+import com.xiaotao.saltedfishcloud.service.message.broadcast.BroadcastService;
+import com.xiaotao.saltedfishcloud.service.message.mq.MQService;
+import com.xiaotao.saltedfishcloud.service.message.mq.Topic;
 import com.xiaotao.saltedfishcloud.utils.SecureUtils;
 import com.sfc.common.utils.SfcStringUtils;
 import com.sfc.cloud.data.id.SfcIdUtil;
@@ -57,6 +58,9 @@ public class ShellExecuteServiceImpl implements ShellExecuteService {
 
     @Autowired
     private MQService mqService;
+
+    @Autowired
+    private BroadcastService broadcastService;
 
     private final Map<Long, Process> processMap = new ConcurrentHashMap<>();
 
@@ -353,7 +357,7 @@ public class ShellExecuteServiceImpl implements ShellExecuteService {
                     outputBuffer.append(exitMessage);
                     try {
                         mqService.push(outputTopic, exitMessage);
-                        mqService.sendBroadcast(WebShellMQTopic.Prefix.EXIT_BROADCAST + session.getId(), session.getId());
+                        broadcastService.sendBroadcast(WebShellMQTopic.Prefix.EXIT_BROADCAST + session.getId(), session.getId());
                         Thread.sleep(2000);
                     } catch (Throwable e) {
                         log.error("{}退出消息推送出错: ", LOG_PREFIX, e);

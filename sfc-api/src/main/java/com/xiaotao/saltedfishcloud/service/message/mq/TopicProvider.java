@@ -1,4 +1,4 @@
-package com.xiaotao.saltedfishcloud.service.mq;
+package com.xiaotao.saltedfishcloud.service.message.mq;
 
 @FunctionalInterface
 public interface TopicProvider<T> {

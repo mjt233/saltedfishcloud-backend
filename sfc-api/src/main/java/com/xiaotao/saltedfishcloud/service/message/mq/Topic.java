@@ -1,4 +1,4 @@
-package com.xiaotao.saltedfishcloud.service.mq;
+package com.xiaotao.saltedfishcloud.service.message.mq;
 
 /**
  * 消息队列消息主题
