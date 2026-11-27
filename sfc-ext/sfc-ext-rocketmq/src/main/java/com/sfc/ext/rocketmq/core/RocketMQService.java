@@ -46,7 +46,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -60,8 +59,6 @@ import java.util.stream.Collectors;
  * <p>
  * 语义映射：
  * <ul>
- *     <li>广播：使用 RocketMQ 广播消费模式，每个应用实例都会收到全量消息；广播消费者使用本次进程
- *     启动时生成的独立客户端实例名，保证每次启动只消费启动之后的新消息。</li>
  *     <li>消息队列：使用 RocketMQ 集群消费模式，同一消费组在多实例间竞争消费，消费位点由
  *     RocketMQ 维护。</li>
  *     <li>主题与消费组名称会经过 {@link RocketMQNameResolver} 转换为 RocketMQ 合法名称。</li>
@@ -103,27 +100,9 @@ public class RocketMQService implements MQService, AutoCloseable {
     private final RPCHook rpcHook;
 
     /**
-     * 本次进程启动的广播消费者客户端实例名。
-     * <p>
-     * 广播消息的消费位点保存在客户端本地，使用随进程启动生成的实例名可以避免应用重启后
-     * 消费重启期间的历史广播消息（例如已经过期的 RPC 请求）。
-     */
-    private final String broadcastInstanceName;
-
-    /**
-     * 广播订阅映射：订阅者 ID -> 订阅信息。
-     */
-    private final Map<Long, BroadcastSubscription> broadcastSubscriptions = new ConcurrentHashMap<>();
-
-    /**
      * 队列订阅映射：订阅者 ID -> 订阅信息。
      */
     private final Map<Long, QueueSubscription> queueSubscriptions = new ConcurrentHashMap<>();
-
-    /**
-     * 广播消费者映射：物理主题名 -> 消费者持有者。
-     */
-    private final Map<String, BroadcastConsumerHolder> broadcastConsumers = new ConcurrentHashMap<>();
 
     /**
      * 队列消费者映射：主题与消费组 -> 消费者持有者。
@@ -163,7 +142,6 @@ public class RocketMQService implements MQService, AutoCloseable {
     public RocketMQService(RocketMQProperties properties) {
         this.properties = properties;
         this.nameResolver = new RocketMQNameResolver(properties.getNamePrefix());
-        this.broadcastInstanceName = "sfc-broadcast-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         if (SfcStringUtils.hasText(properties.getAccessKey()) && SfcStringUtils.hasText(properties.getSecretKey())) {
             this.rpcHook = new AclClientRPCHook(new SessionCredentials(
                     properties.getAccessKey().trim(),
@@ -176,75 +154,27 @@ public class RocketMQService implements MQService, AutoCloseable {
 
     @Override
     public void sendBroadcast(String topic, Object msg) {
-        ensureServiceRunning();
-        String payload;
-        try {
-            payload = encodeMessage(msg);
-        } catch (IOException e) {
-            throw new SfcJsonException(500, "序列化广播消息失败: " + e.getMessage());
-        }
-        try {
-            sendMessage(nameResolver.topic(topic), payload);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("发送 RocketMQ 广播消息被中断: topic=" + topic, e);
-        } catch (MQClientException | RemotingException | MQBrokerException e) {
-            throw new IllegalStateException("发送 RocketMQ 广播消息失败: topic=" + topic, e);
-        }
+        throw new UnsupportedOperationException();
     }
 
     @Override
     public <T> void sendBroadcast(MQTopic<T> topic, T msg) {
-        sendBroadcast(topic.getTopic(), msg);
+        throw new UnsupportedOperationException();
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public <T> long subscribeBroadcast(MQTopic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
-        Class<T> clazz = (Class<T>) SfcClassUtils.getTypeParameterBySuperClass(topic);
-        return subscribeBroadcast(topic.getTopic(), message -> consumer.accept(
-                new MQMessageRecord<>(message.getTopic(), decodeMessage(clazz, (String) message.getBody()))
-        ));
+        throw new UnsupportedOperationException();
     }
 
     @Override
     public long subscribeBroadcast(String topic, Consumer<MQMessage> consumer) {
-        ensureServiceRunning();
-        // 提前确保主题存在：消费者在主题创建前启动时，RocketMQ 可能把起始位点计算为“最新”，漏掉随后产生的消息
-        createQueue(topic);
-        String topicName = nameResolver.topic(topic);
-        long subscriberId = subscriberIdGenerator.getAndIncrement();
-        BroadcastSubscription subscription = new BroadcastSubscription(subscriberId, topic, topicName, consumer);
-        synchronized (broadcastConsumers) {
-            ensureServiceRunning();
-            BroadcastConsumerHolder holder = broadcastConsumers.get(topicName);
-            if (holder == null) {
-                holder = createBroadcastConsumer(topicName);
-                broadcastConsumers.put(topicName, holder);
-            }
-            holder.add(subscription);
-        }
-        broadcastSubscriptions.put(subscriberId, subscription);
-        return subscriberId;
+        throw new UnsupportedOperationException();
     }
 
     @Override
     public void unsubscribe(Long id) {
-        BroadcastSubscription subscription = broadcastSubscriptions.remove(id);
-        if (subscription == null) {
-            return;
-        }
-        synchronized (broadcastConsumers) {
-            BroadcastConsumerHolder holder = broadcastConsumers.get(subscription.topicName());
-            if (holder == null) {
-                return;
-            }
-            holder.remove(subscription);
-            if (holder.isEmpty()) {
-                broadcastConsumers.remove(subscription.topicName());
-                holder.shutdown();
-            }
-        }
+        throw new UnsupportedOperationException();
     }
 
     @Override
@@ -404,11 +334,6 @@ public class RocketMQService implements MQService, AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        synchronized (broadcastConsumers) {
-            broadcastConsumers.values().forEach(BroadcastConsumerHolder::shutdown);
-            broadcastConsumers.clear();
-        }
-        broadcastSubscriptions.clear();
         synchronized (queueConsumers) {
             queueConsumers.values().forEach(QueueConsumerHolder::shutdown);
             queueConsumers.clear();
@@ -427,38 +352,6 @@ public class RocketMQService implements MQService, AutoCloseable {
             }
         }
         log.info("{}RocketMQ 消息队列服务已关闭", LOG_PREFIX);
-    }
-
-    /**
-     * 创建广播消费者。
-     *
-     * @param topicName 物理主题名
-     * @return 广播消费者持有者
-     */
-    private BroadcastConsumerHolder createBroadcastConsumer(String topicName) {
-        String groupName = nameResolver.broadcastGroup(topicName);
-        BroadcastConsumerHolder holder = new BroadcastConsumerHolder(topicName);
-        DefaultMQPushConsumer consumer = createConsumer(groupName);
-        consumer.setInstanceName(broadcastInstanceName);
-        consumer.setMessageModel(MessageModel.BROADCASTING);
-        consumer.setConsumeFromWhere(ConsumeFromWhere.CONSUME_FROM_LAST_OFFSET);
-        consumer.setConsumeMessageBatchMaxSize(1);
-        try {
-            consumer.subscribe(topicName, "*");
-            consumer.registerMessageListener((MessageListenerConcurrently) (messages, context) -> {
-                for (MessageExt message : messages) {
-                    holder.dispatch(message);
-                }
-                return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
-            });
-            consumer.start();
-        } catch (MQClientException e) {
-            consumer.shutdown();
-            throw new IllegalStateException("启动 RocketMQ 广播消费者失败: topic=" + topicName + ", group=" + groupName, e);
-        }
-        holder.setConsumer(consumer);
-        log.info("{}已订阅广播主题 {}（消费组 {}）", LOG_PREFIX, topicName, groupName);
-        return holder;
     }
 
     /**
@@ -729,17 +622,6 @@ public class RocketMQService implements MQService, AutoCloseable {
     }
 
     /**
-     * 广播订阅信息。
-     *
-     * @param id        订阅者 ID
-     * @param topic     系统内部的逻辑主题名
-     * @param topicName 物理主题名
-     * @param consumer  消费函数
-     */
-    private record BroadcastSubscription(long id, String topic, String topicName, Consumer<MQMessage> consumer) {
-    }
-
-    /**
      * 队列订阅信息。
      *
      * @param id        订阅者 ID
@@ -759,105 +641,6 @@ public class RocketMQService implements MQService, AutoCloseable {
      * @param groupName 物理消费组名
      */
     private record QueueConsumerKey(String topicName, String groupName) {
-    }
-
-    /**
-     * 广播消费者持有者。
-     * <p>
-     * 同一主题在同一个应用实例内只创建一个 RocketMQ 消费者，消息会分发给该主题的所有本地订阅者。
-     */
-    private final class BroadcastConsumerHolder {
-
-        /**
-         * 物理主题名。
-         */
-        private final String topicName;
-
-        /**
-         * 本地订阅者列表。
-         */
-        private final List<BroadcastSubscription> subscriptions = new CopyOnWriteArrayList<>();
-
-        /**
-         * RocketMQ 消费者。
-         */
-        private volatile DefaultMQPushConsumer consumer;
-
-        /**
-         * 创建广播消费者持有者。
-         *
-         * @param topicName 物理主题名
-         */
-        private BroadcastConsumerHolder(String topicName) {
-            this.topicName = topicName;
-        }
-
-        /**
-         * 添加本地订阅者。
-         *
-         * @param subscription 订阅信息
-         */
-        private void add(BroadcastSubscription subscription) {
-            subscriptions.add(subscription);
-        }
-
-        /**
-         * 移除本地订阅者。
-         *
-         * @param subscription 订阅信息
-         */
-        private void remove(BroadcastSubscription subscription) {
-            subscriptions.remove(subscription);
-        }
-
-        /**
-         * 判断是否已无本地订阅者。
-         *
-         * @return 无订阅者时返回 true
-         */
-        private boolean isEmpty() {
-            return subscriptions.isEmpty();
-        }
-
-        /**
-         * 设置 RocketMQ 消费者。
-         *
-         * @param consumer 消费者
-         */
-        private void setConsumer(DefaultMQPushConsumer consumer) {
-            this.consumer = consumer;
-        }
-
-        /**
-         * 关闭 RocketMQ 消费者。
-         */
-        private void shutdown() {
-            DefaultMQPushConsumer current = consumer;
-            if (current != null) {
-                current.shutdown();
-            }
-        }
-
-        /**
-         * 将消息分发给所有本地订阅者。
-         * <p>
-         * 广播模式下单个订阅者消费失败不会影响其他订阅者，也不会触发重试。
-         *
-         * @param message RocketMQ 消息
-         */
-        private void dispatch(MessageExt message) {
-            String body = new String(message.getBody(), StandardCharsets.UTF_8);
-            for (BroadcastSubscription subscription : subscriptions) {
-                try {
-                    subscription.consumer().accept(MQMessage.builder()
-                            .topic(subscription.topic())
-                            .body(body)
-                            .build());
-                } catch (Exception e) {
-                    log.error("{}广播主题 {} 的订阅者 {} 消费消息失败", LOG_PREFIX, topicName, subscription.id(), e);
-                }
-            }
-        }
     }
 
     /**
