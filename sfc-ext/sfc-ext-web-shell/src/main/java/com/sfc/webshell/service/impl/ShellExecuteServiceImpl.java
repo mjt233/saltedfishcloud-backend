@@ -19,7 +19,7 @@ import com.xiaotao.saltedfishcloud.model.ClusterNodeInfo;
 import com.xiaotao.saltedfishcloud.model.RequestParam;
 import com.xiaotao.saltedfishcloud.service.ClusterService;
 import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.MQTopic;
+import com.xiaotao.saltedfishcloud.service.mq.Topic;
 import com.xiaotao.saltedfishcloud.utils.SecureUtils;
 import com.sfc.common.utils.SfcStringUtils;
 import com.sfc.cloud.data.id.SfcIdUtil;
@@ -261,12 +261,12 @@ public class ShellExecuteServiceImpl implements ShellExecuteService {
         return httpCallResult.getBody();
     }
 
-    private MQTopic<String> getInputTopic(Long sessionId) {
-        return new MQTopic<>(() -> WebShellMQTopic.Prefix.INPUT_STREAM + sessionId) {};
+    private Topic<String> getInputTopic(Long sessionId) {
+        return new Topic<>(() -> WebShellMQTopic.Prefix.INPUT_STREAM + sessionId) {};
     }
 
-    private MQTopic<String> getOutputTopic(Long sessionId) {
-        return new MQTopic<>(() -> WebShellMQTopic.Prefix.OUTPUT_STREAM + sessionId) {};
+    private Topic<String> getOutputTopic(Long sessionId) {
+        return new Topic<>(() -> WebShellMQTopic.Prefix.OUTPUT_STREAM + sessionId) {};
     }
 
     /**
@@ -316,8 +316,8 @@ public class ShellExecuteServiceImpl implements ShellExecuteService {
         sessionMap.put(session.getId(), session);
 
         // 进程标准IO消息队列订阅与推送
-        MQTopic<String> inputTopic = getInputTopic(session.getId());
-        MQTopic<String> outputTopic = getOutputTopic(session.getId());
+        Topic<String> inputTopic = getInputTopic(session.getId());
+        Topic<String> outputTopic = getOutputTopic(session.getId());
         long inputSubscribeId = mqService.subscribeMessageQueue(getInputTopic(session.getId()), WebShellMQTopic.DEFAULT_GROUP, mqMessage -> {
             if (process.isAlive()) {
                 try {

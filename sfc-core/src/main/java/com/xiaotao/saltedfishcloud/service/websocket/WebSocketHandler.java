@@ -5,7 +5,7 @@ import com.sfc.task.AsyncTaskManager;
 import com.xiaotao.saltedfishcloud.constant.WebSocketConstant;
 import com.xiaotao.saltedfishcloud.model.websocket.WebSocketRequest;
 import com.xiaotao.saltedfishcloud.model.websocket.WebSocketResponse;
-import com.xiaotao.saltedfishcloud.service.mq.MQTopic;
+import com.xiaotao.saltedfishcloud.service.mq.Topic;
 import com.sfc.common.utils.SfcMapperHolder;
 import com.xiaotao.saltedfishcloud.utils.SpringContextUtils;
 import com.sfc.common.utils.SfcTypeUtils;
@@ -175,7 +175,7 @@ public class WebSocketHandler {
     public void onMessage(String message, Session session) throws IOException {
         WebSocketRequest request = SfcMapperHolder.parseAsJson(message, WebSocketRequest.class);
         Long taskId = SfcTypeUtils.toLong(request.getData());
-        MQTopic<String> mqTopic = ASYNC_TASK_LOG(taskId);
+        Topic<String> mqTopic = ASYNC_TASK_LOG(taskId);
         String topic = mqTopic.getTopic();
 
         if(WebSocketConstant.Action.SUBSCRIBE_TASK_LOG.equals(request.getAction())) {

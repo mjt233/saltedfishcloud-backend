@@ -1,6 +1,6 @@
 package com.xiaotao.saltedfishcloud.service.mq;
 
 @FunctionalInterface
-public interface MQTopicProvider<T> {
+public interface TopicProvider<T> {
     String getTopic();
 }

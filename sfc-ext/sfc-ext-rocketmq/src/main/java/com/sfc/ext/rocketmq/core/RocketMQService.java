@@ -10,7 +10,7 @@ import com.xiaotao.saltedfishcloud.enums.MQOffsetStrategy;
 import com.xiaotao.saltedfishcloud.model.MQMessage;
 import com.xiaotao.saltedfishcloud.model.vo.MQMessageRecord;
 import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.MQTopic;
+import com.xiaotao.saltedfishcloud.service.mq.Topic;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.acl.common.AclClientRPCHook;
 import org.apache.rocketmq.acl.common.SessionCredentials;
@@ -158,12 +158,12 @@ public class RocketMQService implements MQService, AutoCloseable {
     }
 
     @Override
-    public <T> void sendBroadcast(MQTopic<T> topic, T msg) {
+    public <T> void sendBroadcast(Topic<T> topic, T msg) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public <T> long subscribeBroadcast(MQTopic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
+    public <T> long subscribeBroadcast(Topic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
         throw new UnsupportedOperationException();
     }
 
@@ -209,7 +209,7 @@ public class RocketMQService implements MQService, AutoCloseable {
     }
 
     @Override
-    public <T> void createQueue(MQTopic<T> topic) {
+    public <T> void createQueue(Topic<T> topic) {
         createQueue(topic.getTopic());
     }
 
@@ -240,7 +240,7 @@ public class RocketMQService implements MQService, AutoCloseable {
     }
 
     @Override
-    public void destroyQueue(MQTopic<?> topic) {
+    public void destroyQueue(Topic<?> topic) {
         destroyQueue(topic.getTopic());
     }
 
@@ -250,7 +250,7 @@ public class RocketMQService implements MQService, AutoCloseable {
     }
 
     @Override
-    public <T> long subscribeMessageQueue(MQTopic<T> topic, String group, Consumer<MQMessageRecord<T>> consumer) {
+    public <T> long subscribeMessageQueue(Topic<T> topic, String group, Consumer<MQMessageRecord<T>> consumer) {
         return subscribeMessageQueue(topic, group, MQOffsetStrategy.AT_TAIL, null, consumer);
     }
 
@@ -280,7 +280,7 @@ public class RocketMQService implements MQService, AutoCloseable {
 
     @Override
     @SuppressWarnings("unchecked")
-    public <T> long subscribeMessageQueue(MQTopic<T> topic, String group, MQOffsetStrategy offsetStrategy,
+    public <T> long subscribeMessageQueue(Topic<T> topic, String group, MQOffsetStrategy offsetStrategy,
                                           @Nullable String offsetPoint, Consumer<MQMessageRecord<T>> consumer) {
         Class<T> clazz = (Class<T>) SfcClassUtils.getTypeParameterBySuperClass(topic);
         return subscribeMessageQueue(topic.getTopic(), group, offsetStrategy, offsetPoint, message -> consumer.accept(
@@ -322,7 +322,7 @@ public class RocketMQService implements MQService, AutoCloseable {
     }
 
     @Override
-    public <T> void push(MQTopic<T> topic, T message) throws IOException {
+    public <T> void push(Topic<T> topic, T message) throws IOException {
         push(topic.getTopic(), message);
     }
 

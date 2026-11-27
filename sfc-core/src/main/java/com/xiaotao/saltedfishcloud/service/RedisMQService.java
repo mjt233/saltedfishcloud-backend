@@ -7,7 +7,7 @@ import com.xiaotao.saltedfishcloud.enums.MQOffsetStrategy;
 import com.xiaotao.saltedfishcloud.model.MQMessage;
 import com.xiaotao.saltedfishcloud.model.vo.MQMessageRecord;
 import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.MQTopic;
+import com.xiaotao.saltedfishcloud.service.mq.Topic;
 import com.sfc.common.utils.SfcClassUtils;
 import com.sfc.common.utils.SfcMapperHolder;
 import com.sfc.common.utils.SfcTypeUtils;
@@ -60,7 +60,7 @@ public class RedisMQService implements MQService {
     }
 
     @Override
-    public <T> void createQueue(MQTopic<T> topic) {
+    public <T> void createQueue(Topic<T> topic) {
         this.createQueue(topic.getTopic());
     }
 
@@ -73,7 +73,7 @@ public class RedisMQService implements MQService {
     }
 
     @Override
-    public <T> void push(MQTopic<T> topic, T message) throws IOException {
+    public <T> void push(Topic<T> topic, T message) throws IOException {
         push(topic.getTopic(), message);
     }
 
@@ -83,7 +83,7 @@ public class RedisMQService implements MQService {
     }
 
     @Override
-    public void destroyQueue(MQTopic<?> topic) {
+    public void destroyQueue(Topic<?> topic) {
         this.destroyQueue(topic.getTopic());
     }
 
@@ -93,13 +93,13 @@ public class RedisMQService implements MQService {
     }
 
     @Override
-    public <T> long subscribeMessageQueue(MQTopic<T> topic, String group, Consumer<MQMessageRecord<T>> consumer) {
+    public <T> long subscribeMessageQueue(Topic<T> topic, String group, Consumer<MQMessageRecord<T>> consumer) {
         return this.subscribeMessageQueue(topic, group, MQOffsetStrategy.AT_TAIL, null, consumer);
     }
 
     @Override
     @SuppressWarnings("unchecked")
-    public <T> long subscribeMessageQueue(MQTopic<T> topic, String group, MQOffsetStrategy offsetStrategy, @Nullable String offsetPoint, Consumer<MQMessageRecord<T>> consumer) {
+    public <T> long subscribeMessageQueue(Topic<T> topic, String group, MQOffsetStrategy offsetStrategy, @Nullable String offsetPoint, Consumer<MQMessageRecord<T>> consumer) {
         Class<?> clazz = SfcClassUtils.getTypeParameterBySuperClass(topic);
         return this.subscribeMessageQueue(topic.getTopic(), group, offsetStrategy, offsetPoint, mqMessage -> {
             consumer.accept(new MQMessageRecord<>(mqMessage.getTopic(), (T) SfcTypeUtils.convert(clazz, mqMessage.getBody())));
@@ -192,13 +192,13 @@ public class RedisMQService implements MQService {
     }
 
     @Override
-    public <T> void sendBroadcast(MQTopic<T> topic, T msg) {
+    public <T> void sendBroadcast(Topic<T> topic, T msg) {
         sendBroadcast(topic.getTopic(), msg);
     }
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public <T> long subscribeBroadcast(MQTopic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
+    public <T> long subscribeBroadcast(Topic<T> topic, Consumer<MQMessageRecord<T>> consumer) {
         long id = SfcIdUtil.getId();
         Class<?> clazz = SfcClassUtils.getTypeParameterBySuperClass(topic);
         MessageListener listener = (message, pattern) -> {

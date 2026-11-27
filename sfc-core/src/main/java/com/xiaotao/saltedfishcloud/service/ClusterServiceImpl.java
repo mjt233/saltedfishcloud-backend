@@ -7,7 +7,7 @@ import com.xiaotao.saltedfishcloud.model.ClusterNodeInfo;
 import com.xiaotao.saltedfishcloud.model.RequestParam;
 import com.xiaotao.saltedfishcloud.model.po.UserPrincipal;
 import com.xiaotao.saltedfishcloud.service.mq.MQService;
-import com.xiaotao.saltedfishcloud.service.mq.MQTopic;
+import com.xiaotao.saltedfishcloud.service.mq.Topic;
 import com.xiaotao.saltedfishcloud.utils.JwtUtils;
 import com.sfc.common.utils.SfcMapperHolder;
 import com.xiaotao.saltedfishcloud.utils.PathUtils;
@@ -167,8 +167,8 @@ public class ClusterServiceImpl implements ClusterService, InitializingBean {
         ClusterNodeInfo self = getSelf();
         boolean success = cacheService.setIfAbsent(getKey(), self, 10, TimeUnit.SECONDS);
         cacheService.expire(getKey(), 10, TimeUnit.SECONDS);
-        if (Boolean.TRUE.equals(success)) {
-            MQTopic<ClusterNodeInfo> clusterNodeOnline = MQTopicConstants.CLUSTER_NODE_ONLINE;
+        if (success) {
+            Topic<ClusterNodeInfo> clusterNodeOnline = MQTopicConstants.CLUSTER_NODE_ONLINE;
             mqService.sendBroadcast(clusterNodeOnline, self);
         }
 
