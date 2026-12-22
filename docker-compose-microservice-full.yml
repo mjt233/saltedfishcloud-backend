@@ -42,10 +42,10 @@ services:
       - 9848
       - 8080
      # 映射端口到本机，建议只在开发和测试环境直接使用，生产环境请自行配置防火墙或反向代理，避免直接暴露到公网
-#    ports:
-#      - 8080:8080
-#      - 8848:8848
-#      - 9848:9848
+    ports:
+      - 8081:8080
+      - 8848:8848
+      - 9848:9848
     volumes:
       - ./data/nacos/logs:/home/nacos/logs
       - ./data/nacos/data:/home/nacos/data
@@ -169,6 +169,21 @@ services:
       resources:
         limits:
           memory: 512M
+  ai-pgsql:
+    image: "postgres:18.7-alpine3.23"
+    container_name: ai-pgsql
+    networks:
+      - xyy-backend-net
+    environment:
+      POSTGRES_PASSWORD: test
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - ./data/ai/pgsql:/var/lib/postgresql
+    expose:
+      - 5432
+    ports:
+      - 5432:5432
 
   # 网关服务
   sfc-gateway:
