@@ -93,7 +93,7 @@ docker-compose down -v
 
 ## 微服务全量编排（docker-compose-microservice-full.yml）
 
-仓库根目录另有 `docker-compose-microservice-full.yml`，用于一次性启动「Nacos + 网关 + core + AI 服务 + 离线下载服务 + MySQL/Redis」的微服务模式：
+仓库根目录另有 `docker-compose-microservice-full.yml`，用于一次性启动「Nacos + 网关 + core + AI 服务 + AI 专用 PostgreSQL + 离线下载服务 + MySQL/Redis」的微服务模式：
 
 ```bash
 docker compose -f docker-compose-microservice-full.yml -p saltedfishcloud-backend up -d
@@ -103,13 +103,23 @@ docker compose -f docker-compose-microservice-full.yml -p saltedfishcloud-backen
 
 | 网络 | 接入者 | 用途 |
 |---|---|---|
-| `nacos` | nacos、sfc-gateway、sfc-ai-service、sfc-download-service、aria2、sfc-core | 服务互通网络：注册中心 + 所有需要互相调用的服务 |
-| `xyy-backend-net` | sfc-core、mysql、redis | 数据网络：仅 core 访问数据库/缓存，不承载服务发现 |
+| `nacos` | nacos、sfc-gateway、sfc-ai-service、sfc-download-service、aria2、sfc-core、ai-pgsql | 服务互通网络：注册中心 + 所有需要互相调用的服务；`sfc-ai-service` 经本网络用服务名 `ai-pgsql` 访问 AI 专用 PostgreSQL |
+| `xyy-backend-net` | sfc-core、mysql、redis、ai-pgsql | 数据网络：core 访问 MySQL/Redis，不承载服务发现；`ai-pgsql` 同时保留本网络归属 |
 
-⚠️ **sfc-core 是唯一同时接入两个网络的服务**：其注册到 Nacos 的地址由 `ADVERTISE_ADDRESS=sfc-core`
+⚠️ **在业务服务中，sfc-core 是唯一同时接入两个网络的服务**：其注册到 Nacos 的地址由 `ADVERTISE_ADDRESS=sfc-core`
 （compose 服务名）显式指定，不能依赖自动探测——容器 IP 会随重建变化，且可能落在调用方不在的网络上，
 网关会报 `ConnectTimeoutException ... /<容器IP>:8087`。**不要删除该环境变量**；若修改 core 的
 `container_name`/服务名，需同步修改它。原理与排查见[服务发现与注册](../../develop/microservice/service-discovery.md)。
+`ai-pgsql` 是数据库（不注册到 Nacos）：它同时接入 `nacos` 网络（供 `sfc-ai-service` 用服务名直连）与
+`xyy-backend-net`（保持数据网络归属）；`sfc-ai-service` 则只接 `nacos` 单网络，避免双网卡时 Nacos 注册地址选到网关不可达的 IP。
+
+**AI 服务数据库**：`sfc-ai-service` 通过 `SFC_AI_DB_URL=jdbc:postgresql://ai-pgsql:5432/postgres`、
+`SFC_AI_DB_USERNAME`、`SFC_AI_DB_PASSWORD` 连接 `ai-pgsql`，并 `depends_on` 等待其 healthcheck 通过。
+`ai-pgsql` 的 `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` 与 AI 服务共用同一组 `SFC_AI_DB_*`
+变量（默认 `postgres` / `test`，仅便于本地开发；生产务必在 `.env` 覆盖密码，且需在首次初始化数据卷
+`./data/ai/pgsql` 前确定）。AI 服务启动时会自动初始化 Spring AI Session 表（`AI_SESSION`、
+`AI_SESSION_INDEX`、`AI_SESSION_EVENT`）并由 JPA `ddl-auto=update` 维护业务表；旧 `ai_chat_memory`
+不再读写，旧 SQLite `ai.db` 不迁移。详细说明见 [sfc-ai-service README](../../../microservices/sfc-ai-service/README.md)。
 
 验证注册地址是否生效：
 

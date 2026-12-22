@@ -145,7 +145,13 @@ services:
       # 等待 Nacos 健康检查通过（8848 就绪接口）后再启动，避免注册失败
       nacos:
         condition: service_healthy
+      # 等待 AI 专用 PostgreSQL 就绪：服务启动时会自动初始化 Spring AI Session 表
+      ai-pgsql:
+        condition: service_healthy
     networks:
+      # 只接 nacos 网络：Nacos 注册、网关/core 调用都在此网络；ai-pgsql 也已加入本网络，
+      # 可用服务名 ai-pgsql 直连。不要给本服务再加 xyy-backend-net，避免双网卡导致
+      # Nacos 注册地址选到网关不可达的网卡 IP（参考 sfc-core 的 ADVERTISE_ADDRESS 说明）。
       - nacos
     environment:
       # 启用 Nacos
@@ -157,11 +163,14 @@ services:
       NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
       NACOS_PASSWORD: ${NACOS_PASSWORD:?未设置 NACOS_PASSWORD：请在 .env 或部署环境中配置 Nacos 管理员密码（首次访问 8080 控制台时初始化）}
       SFC_INTERNAL_KEY: ${SFC_INTERNAL_KEY:?未设置 SFC_INTERNAL_KEY：请在 .env 或部署环境中配置不少于 32 字符的内部接口共享密钥}
+      # AI 专用 PostgreSQL：与 ai-pgsql 使用同一组变量（默认 postgres/test，仅便于本地开发；
+      # 生产环境请通过 .env 覆盖 SFC_AI_DB_PASSWORD 等，并在首次初始化数据卷前确定）。
+      # 容器内不要写 localhost —— 这里用 compose 服务名 ai-pgsql，二者同在 nacos 网络。
+      SFC_AI_DB_URL: ${SFC_AI_DB_URL:-jdbc:postgresql://ai-pgsql:5432/${SFC_AI_DB_NAME:-postgres}}
+      SFC_AI_DB_USERNAME: ${SFC_AI_DB_USERNAME:-postgres}
+      SFC_AI_DB_PASSWORD: ${SFC_AI_DB_PASSWORD:-test}
       # 内存：固定堆 128M，各参数含义同 sfc-download-service 注释。
       JAVA_OPTS: "-Xms128m -Xmx128m -Xss512k -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=48m -Dfile.encoding=UTF-8"
-    volumes:
-      # SQLite 数据库 ai.db 所在目录（镜像内 /data），重建容器不丢数据
-      - ./data/ai:/data
     expose:
       - 8091
     # 内存上限 512M = 堆 128M + 元空间/代码缓存/堆外/线程栈 预留（实测常驻约 0.34G）
@@ -169,15 +178,22 @@ services:
       resources:
         limits:
           memory: 512M
+  # AI 专用 PostgreSQL：保存 Spring AI Session 事件日志（AI_SESSION / AI_SESSION_INDEX /
+  # AI_SESSION_EVENT）与 ai_conversation 等业务表。旧 ai_chat_memory 不再读写、不自动迁移。
+  # 数据持久化在宿主机 ./data/ai/pgsql（卷初始化后修改账号/库名不会生效，需清空该目录或手工改库）。
   ai-pgsql:
     image: "postgres:18.7-alpine3.23"
     container_name: ai-pgsql
     networks:
+      # 与 sfc-ai-service 同处 nacos 网络：服务间用 compose 服务名 ai-pgsql 寻址。
+      # 同时保留在数据网络 xyy-backend-net 上，不改变其原有网络归属。
+      - nacos
       - xyy-backend-net
     environment:
-      POSTGRES_PASSWORD: test
-      POSTGRES_USER: postgres
-      POSTGRES_DB: postgres
+      # 与 sfc-ai-service 的 SFC_AI_DB_* 使用同一组变量，默认 postgres/test。
+      POSTGRES_USER: ${SFC_AI_DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${SFC_AI_DB_PASSWORD:-test}
+      POSTGRES_DB: ${SFC_AI_DB_NAME:-postgres}
     volumes:
       - ./data/ai/pgsql:/var/lib/postgresql
     expose:
@@ -315,9 +331,11 @@ services:
       - 3306
 
 networks:
-  # 数据网络：仅 sfc-core 与 mysql / redis 接入，不承载服务发现与业务互调。
+  # 数据网络：仅 sfc-core、mysql / redis 与 ai-pgsql 接入，不承载服务发现与业务互调。
   xyy-backend-net:
   # 服务互通网络（名称沿用 nacos）：注册中心 nacos 与所有需要互相调用的业务服务都接入。
   # 服务间一律用 compose 服务名寻址（如 http://sfc-core:8087），不要使用容器 IP；
   # 多网络容器（见 sfc-core 的 ADVERTISE_ADDRESS）注册到 Nacos 的地址必须是本网络内可解析的名字。
+  # ai-pgsql 也接入本网络供 sfc-ai-service 直连，因此 sfc-ai-service 保持单网络，
+  # 不会因双网卡把不可达的 xyy-backend-net IP 注册到 Nacos。
   nacos:
