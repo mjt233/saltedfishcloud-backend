@@ -18,6 +18,7 @@ public class ApkIconThumbnailHandler implements ThumbnailHandler {
             apkFile.getAllIcons()
                     .stream()
                     .filter(IconFace::isFile)
+                    .sorted((IconFace o1, IconFace o2) -> Integer.compare(o2.getData().length, o1.getData().length))
                     .findAny()
                     .ifPresent(icon -> {
                         try {
@@ -27,7 +28,7 @@ public class ApkIconThumbnailHandler implements ThumbnailHandler {
                         }
                     });
         };
-        return false;
+        return true;
     }
 
     @Override
