@@ -149,7 +149,12 @@ public class MountPointServiceImpl extends SfcCrudServiceImpl<MountPoint, MountP
      */
     private void clearFileSystemFactoryCache(MountPoint mountPoint) {
         try {
-            storageRegistry.getStorageFactory(mountPoint.getProtocol()).clearCache(SfcMapperHolder.parseJsonToMap(mountPoint.getParams()));
+            StorageFactory storageFactory = storageRegistry.getStorageFactory(mountPoint.getProtocol());
+            if (storageFactory == null) {
+                log.warn("{}无法获取协议类型为{}的StorageFactory，跳过清理该文件系统挂载点缓存", LOG_PREFIX, mountPoint.getProtocol());
+                return;
+            }
+            storageFactory.clearCache(SfcMapperHolder.parseJsonToMap(mountPoint.getParams()));
         } catch (JsonProcessingException e) {
             throw new RuntimeException(e);
         }
