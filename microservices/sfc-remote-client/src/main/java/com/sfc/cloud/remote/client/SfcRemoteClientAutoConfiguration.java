@@ -9,6 +9,7 @@ import feign.Client;
 import feign.RequestInterceptor;
 import feign.codec.ErrorDecoder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -31,7 +32,8 @@ import java.net.http.HttpClient;
  *   <li><b>服务身份</b>：{@link SfcInternalTokenFeignInterceptor} / {@link SfcInternalTokenRequestInitializer}
  *       ——每次出站请求新签一个内部调用凭证（HS256 JWT），与入站上下文无关；</li>
  *   <li><b>用户凭证</b>：{@link FeignCredentialForwardingInterceptor} / {@link SfcCredentialRequestInitializer}
- *       ——把入站请求的用户凭证透传给 core，仅在存在入站请求时生效。</li>
+ *       ——把入站请求的用户凭证透传给 core；没有入站请求上下文时，若存在可选的
+ *       {@link SfcBoundUserUidProvider}，则补充当前线程绑定用户的 {@code X-Sfc-Uid}（仅限内部接口信任）。</li>
  * </ul>
  *
  * <p>签发器与校验器由 {@code sfc-auth} SDK 的自动装配提供（配置项前缀 {@code sfc.internal}）。</p>
@@ -46,12 +48,14 @@ public class SfcRemoteClientAutoConfiguration {
     /**
      * 凭证透传拦截器（Feign）
      *
+     * @param boundUserUidProviderProvider 线程绑定用户 uid 提供者（可选）
      * @return Feign 请求拦截器
      */
     @Bean
     @ConditionalOnMissingBean(name = "sfcCredentialForwardingInterceptor")
-    public RequestInterceptor sfcCredentialForwardingInterceptor() {
-        return new FeignCredentialForwardingInterceptor();
+    public RequestInterceptor sfcCredentialForwardingInterceptor(
+            ObjectProvider<SfcBoundUserUidProvider> boundUserUidProviderProvider) {
+        return new FeignCredentialForwardingInterceptor(boundUserUidProviderProvider.getIfAvailable());
     }
 
     /**
@@ -82,6 +86,7 @@ public class SfcRemoteClientAutoConfiguration {
      * @param properties         客户端配置项
      * @param loadBalancerClient 服务发现选路客户端
      * @param issuer             内部调用凭证签发器
+     * @param boundUserUidProviderProvider 线程绑定用户 uid 提供者（可选）
      * @return 统一入口客户端
      */
     @Bean
@@ -89,9 +94,12 @@ public class SfcRemoteClientAutoConfiguration {
     public SfcCoreFileClient sfcCoreFileClient(SfcCoreFileFeignClient feignClient,
                                                SfcRemoteClientProperties properties,
                                                LoadBalancerClient loadBalancerClient,
-                                               @Autowired(required = false) SfcInternalTokenIssuer issuer
+                                               @Autowired(required = false) SfcInternalTokenIssuer issuer,
+                                               ObjectProvider<SfcBoundUserUidProvider> boundUserUidProviderProvider
     ) {
-        return new SfcCoreFileClient(feignClient, buildStreamFileClient(properties, loadBalancerClient, issuer));
+        return new SfcCoreFileClient(feignClient,
+                buildStreamFileClient(properties, loadBalancerClient, issuer,
+                        boundUserUidProviderProvider.getIfAvailable()));
     }
 
     /**
@@ -124,11 +132,13 @@ public class SfcRemoteClientAutoConfiguration {
      * @param properties         客户端配置项
      * @param loadBalancerClient 服务发现选路客户端
      * @param issuer             内部调用凭证签发器
+     * @param boundUserUidProvider 线程绑定用户 uid 提供者（可选）
      * @return 流式上传客户端
      */
     private SfcCoreStreamFileClient buildStreamFileClient(SfcRemoteClientProperties properties,
                                                           LoadBalancerClient loadBalancerClient,
-                                                          SfcInternalTokenIssuer issuer) {
+                                                          SfcInternalTokenIssuer issuer,
+                                                          SfcBoundUserUidProvider boundUserUidProvider) {
         HttpClient.Builder httpClientBuilder = HttpClient.newBuilder();
         if (properties.getConnectTimeout() != null) {
             httpClientBuilder.connectTimeout(properties.getConnectTimeout());
@@ -145,7 +155,7 @@ public class SfcRemoteClientAutoConfiguration {
                 // 服务身份（每请求签发内部调用凭证，与入站上下文无关）＋ 用户凭证透传（有入站上下文时）
                 .requestInitializers(initializers -> {
                     initializers.add(new SfcInternalTokenRequestInitializer(issuer));
-                    initializers.add(new SfcCredentialRequestInitializer());
+                    initializers.add(new SfcCredentialRequestInitializer(boundUserUidProvider));
                 })
                 .defaultStatusHandler(new SfcRemoteResponseErrorHandler())
                 .build();

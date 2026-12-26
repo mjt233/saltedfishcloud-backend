@@ -14,6 +14,18 @@ public interface SfcInternalAuthConstants {
         String INTERNAL_TOKEN = "X-Sfc-Internal-Token";
     }
 
+    /**
+     * 服务端校验通过后写入的请求属性键。
+     *
+     * <p>下游服务只有在请求上存在该校验结果属性时，才可信任本次内部调用携带的用户身份声明
+     * （例如 {@code X-Sfc-Uid}）。</p>
+     */
+    interface Attr {
+
+        /** 内部凭证校验结果（{@link SfcInternalTokenVerificationResult}）的请求属性名 */
+        String TOKEN_VERIFICATION_RESULT = SfcInternalAuthConstants.class.getName() + ".tokenVerificationResult";
+    }
+
     interface Env {
         /**
          * 服务间调用凭证的共享密钥环境变量名

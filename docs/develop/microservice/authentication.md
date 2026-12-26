@@ -195,6 +195,7 @@ public Map<String, Object> whoami(HttpServletRequest request) {
 ```text
 部署配置（core 与所有微服务同一份）：SFC_INTERNAL_KEY ← sfc.internal.key，密钥永不上线传输
 调用：请求头 X-Sfc-Internal-Token: <每次调用新签发的 HS256 JWT>
+可选：请求头 X-Sfc-Uid: <uid>（经内部凭证校验后作为委托用户身份上下文）
 服务端：/api/internal/** 校验「签名 + 有效期（含时钟偏移）+ 必需声明」→ 不符返回 403
 网关：/api/internal/** 一律 403（不进路由链），并剥离客户端自带的 X-Sfc-Internal-Token
 ```
@@ -205,6 +206,16 @@ public Map<String, Object> whoami(HttpServletRequest request) {
 - 未配置密钥时**一律拒绝**（fail-closed），调用方也无法签发凭证；
 - 密钥长度不足 32 字符时服务启动失败；
 - 网关凭证密钥 `SFC_JWT_SECRET` 与内部接口密钥 `SFC_INTERNAL_KEY` 是**两把不同的密钥**，不要混用。
+
+### 3.1 内部调用的委托用户上下文（`X-Sfc-Uid`）
+
+已通过内部凭证校验的 `/api/internal/**` 请求可以携带 `X-Sfc-Uid`，表示本次调用使用指定用户的身份上下文：
+
+- **信任前提**：只有 `SfcInternalAuthFilter` 校验内部凭证通过后，core 才会读取该头并按 uid 从用户服务加载完整用户主体（管理员标记取数据库用户类型）写入 Spring Security；普通网关业务请求即使带 `X-Sfc-Uid` 也不会被 core 当作内部委托身份。
+- **取值规则**：缺失、空串或 `0` 表示不指定委托用户；正整数表示用户 uid；非数字、负数、用户不存在，或与同一请求中已认证的 Token 用户不一致时返回 403。
+- **与用户 Token 的关系**：请求带有用户 Token 时以 Token 认证结果为准；Token 无效/已过期/已注销时不会改用 `X-Sfc-Uid` 兜底。
+- **调用方约束**：`X-Sfc-Uid` 必须来自调用方已经认证的服务端用户身份（如网关信任头或 WebSocket 握手快照），不能透传 LLM 参数或外部可控输入。共享密钥模型下任何持钥服务都可指定任意 uid，这是当前服务间互信模型的一部分；更细粒度的服务身份与范围控制属于后续服务间鉴权阶段。
+- **AI 服务适配**：工具执行线程通过 `SfcBoundUserUidProvider` 提供已绑定的用户 uid，`sfc-remote-client` 的 Feign / RestClient 出站请求在没有入站 HTTP 上下文时自动附带 `X-Sfc-Uid`。
 
 ## 4. 已知局限
 

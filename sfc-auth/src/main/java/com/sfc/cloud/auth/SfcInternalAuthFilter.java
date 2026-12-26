@@ -15,6 +15,10 @@ import java.io.IOException;
 
 /**
  * 服务端校验过滤器：{@link SfcInternalAuthConstants#PATH_PREFIX}** 下的请求必须携带有效的内部调用凭证。
+ *
+ * <p>校验通过后会把 {@link SfcInternalTokenVerificationResult} 写入请求属性
+ * {@link SfcInternalAuthConstants.Attr#TOKEN_VERIFICATION_RESULT}，供下游在确认内部调用可信后
+ * 处理委托用户身份等扩展语义。</p>
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -41,6 +45,7 @@ public class SfcInternalAuthFilter extends OncePerRequestFilter implements Order
         SfcInternalTokenVerificationResult result =
                 verifier.verify(request.getHeader(SfcInternalAuthConstants.Header.INTERNAL_TOKEN));
         if (result.valid()) {
+            request.setAttribute(SfcInternalAuthConstants.Attr.TOKEN_VERIFICATION_RESULT, result);
             filterChain.doFilter(request, response);
             return;
         }

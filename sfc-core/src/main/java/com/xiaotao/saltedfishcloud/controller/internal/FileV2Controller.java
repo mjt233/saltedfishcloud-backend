@@ -36,7 +36,9 @@ import java.util.List;
  * <p>{@value #PREFIX} 属于 {@code /api/internal/**} 前缀，由 {@code sfc-auth} SDK 的
  * {@code SfcInternalAuthFilter} 强制校验服务间调用凭证（请求头 {@code X-Sfc-Internal-Token} 中
  * 每次调用新签发的 HS256 JWT），客户端无法直接访问；网关侧也会直接拒绝该前缀。
- * 因此这里的 {@code @AllowAnonymous} 表达的是"调用方是服务、没有用户登录态"，而不是"对所有人开放"。</p>
+ * 内部凭证校验通过后，调用方还可通过 {@code X-Sfc-Uid} 声明委托用户上下文，由 core 的安全过滤器
+ * 加载完整用户主体供 {@code SfcUIDValidator} 判定；因此这里的 {@code @AllowAnonymous} 表示
+ * 不要求用户 Token，而不是"对所有人开放"。</p>
  */
 @RestController
 @RequestMapping(FileV2Controller.PREFIX)

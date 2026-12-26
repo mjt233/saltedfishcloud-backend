@@ -80,6 +80,8 @@ public class SecurityConfig {
         http.addFilterBefore(loginFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .csrf(AbstractHttpConfigurer::disable);
+        // 已通过内部凭证校验且携带 X-Sfc-Uid 的内部调用，在 JWT 认证之后按该用户建立身份上下文
+        http.addFilterAfter(new InternalUserContextFilter(userService), JwtAuthenticationFilter.class);
 
         //  处理过滤器链中出现的异常
         http.exceptionHandling(httpSecurityExceptionHandlingConfigurer -> httpSecurityExceptionHandlingConfigurer

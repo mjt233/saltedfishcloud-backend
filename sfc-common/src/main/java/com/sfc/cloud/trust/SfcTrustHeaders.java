@@ -9,8 +9,17 @@ import lombok.experimental.UtilityClass;
 public class SfcTrustHeaders {
 
     /**
-     * 当前用户 uid 的请求头名：网关注入，微服务读取。
-     * 凭证有效时为验签得到的用户 id，否则为 {@link #ANONYMOUS_UID}。
+     * 当前用户 uid 的请求头名。
+     *
+     * <p>外部请求由网关注入：凭证有效时为验签得到的用户 id，否则为 {@link #ANONYMOUS_UID}。
+     * 服务间调用也可在已通过内部调用凭证校验的 {@code /api/internal/**} 请求中携带该头，
+     * 表示使用指定用户的身份上下文；服务端只有在内部凭证校验通过后才可信任。</p>
+     *
+     * 以下情况可完全信任该请求头：
+     * <ul>
+     *     <li>来自网关的请求</li>
+     *     <li>服务间内部调用（一般为/api/internal下的接口），且存在已验证的 X-Sfc-Internal-Token </li>
+     * </ul>
      */
     public static final String UID = "X-Sfc-Uid";
 

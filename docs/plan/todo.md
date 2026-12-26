@@ -22,7 +22,7 @@ core 的完整校验＝「验签 ＋ 过期 ＋ Redis 白名单（`sfc:token:{ui
 
 `microservice-gateway-design.md` 决策 3 / `phase3 §7.4` 都写明"网关**对所有路由**无条件剥离入站身份头"，但 `AuthFilter` 实际只做注入、没有移除 `X-Sfc-Uid` 与 `X-From-Gateway`
 （本轮只补了对 `X-Sfc-Internal-Token` 的移除）。
-当前**不可利用**：core 不读 `X-Sfc-Uid`，而 `/api/internal/**` 已被网关整前缀拒绝；但一旦 core 或某个微服务开始信任这些头，透传链路就会成为伪造身份的直接通道。
+当前 core 只在校验内部凭证通过的 `/api/internal/**` 请求上读取 `X-Sfc-Uid` 作为委托用户身份，而该前缀已被网关整前缀拒绝，因此外部透传路径暂不可利用；但一旦普通业务接口或某个微服务无条件信任这些头，透传链路就会成为伪造身份的直接通道。
 到期条件：安全阶段之前（或任何一处开始信任 `X-Sfc-*` 之前）必须补齐。
 
 ### 网关是可用性单点
