@@ -41,7 +41,7 @@ import java.net.http.HttpClient;
 @AutoConfiguration
 @ConditionalOnClass(Client.class)
 @EnableFeignClients(clients = {SfcCoreFileFeignClient.class, SfcCoreUserFeignClient.class, SfcCoreConfigFeignClient.class,
-        SfcCoreProxyFeignClient.class})
+        SfcCoreProxyFeignClient.class, SfcCoreAttachStorageFeignClient.class})
 @EnableConfigurationProperties(SfcRemoteClientProperties.class)
 public class SfcRemoteClientAutoConfiguration {
 
@@ -103,6 +103,29 @@ public class SfcRemoteClientAutoConfiguration {
     }
 
     /**
+     * 构建 sfc-core 附属存储统一远程客户端。
+     *
+     * @param feignClient                   Feign 链路实现
+     * @param properties                    客户端配置项
+     * @param loadBalancerClient            服务发现选路客户端
+     * @param issuer                        内部调用凭证签发器
+     * @param boundUserUidProviderProvider  线程绑定用户 uid 提供者（可选）
+     * @return 附属存储统一远程客户端
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public SfcCoreAttachStorageClient sfcCoreAttachStorageClient(
+            SfcCoreAttachStorageFeignClient feignClient,
+            SfcRemoteClientProperties properties,
+            LoadBalancerClient loadBalancerClient,
+            @Autowired(required = false) SfcInternalTokenIssuer issuer,
+            ObjectProvider<SfcBoundUserUidProvider> boundUserUidProviderProvider) {
+        RestClient restClient = buildCoreStreamRestClient(properties, loadBalancerClient, issuer,
+                boundUserUidProviderProvider.getIfAvailable());
+        return new SfcCoreAttachStorageClient(feignClient, new SfcCoreStreamAttachStorageClient(restClient));
+    }
+
+    /**
      * sfc-core 用户身份查询统一客户端（获取当前用户与管理员判定）。
      *
      * @param feignClient Feign 链路实现：获取当前登录用户
@@ -139,6 +162,23 @@ public class SfcRemoteClientAutoConfiguration {
                                                           LoadBalancerClient loadBalancerClient,
                                                           SfcInternalTokenIssuer issuer,
                                                           SfcBoundUserUidProvider boundUserUidProvider) {
+        return new SfcCoreStreamFileClient(
+                buildCoreStreamRestClient(properties, loadBalancerClient, issuer, boundUserUidProvider));
+    }
+
+    /**
+     * 构建可透传服务身份和用户凭证的 core 流式 RestClient。
+     *
+     * @param properties            客户端配置项
+     * @param loadBalancerClient    服务发现选路客户端
+     * @param issuer                内部调用凭证签发器
+     * @param boundUserUidProvider  线程绑定用户 uid 提供者
+     * @return 已配置的 RestClient
+     */
+    private RestClient buildCoreStreamRestClient(SfcRemoteClientProperties properties,
+                                                 LoadBalancerClient loadBalancerClient,
+                                                 SfcInternalTokenIssuer issuer,
+                                                 SfcBoundUserUidProvider boundUserUidProvider) {
         HttpClient.Builder httpClientBuilder = HttpClient.newBuilder();
         if (properties.getConnectTimeout() != null) {
             httpClientBuilder.connectTimeout(properties.getConnectTimeout());
@@ -159,7 +199,6 @@ public class SfcRemoteClientAutoConfiguration {
                 })
                 .defaultStatusHandler(new SfcRemoteResponseErrorHandler())
                 .build();
-
-        return new SfcCoreStreamFileClient(restClient);
+        return restClient;
     }
 }

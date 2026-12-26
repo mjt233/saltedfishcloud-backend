@@ -1,7 +1,9 @@
 # sfc-remote-client —— 微服务回调 sfc-core 的远程客户端 SDK
 
-> 把 core 的网盘文件操作变成微服务里的普通方法调用，**唯一入口是 `SfcCoreFileClient` 一个 bean**：
+> 把 core 的网盘文件操作变成微服务里的普通方法调用，**网盘文件入口是 `SfcCoreFileClient` 一个 bean**：
 > **获取列表 / 搜索 / 下载 / 上传 / 重命名 / 复制 / 移动 / 删除**。
+>
+> 附属存储（AttachStorage）使用独立的 `SfcCoreAttachStorageClient` bean：支持注册外部存储域，以及存储域内的上传、下载、存在判断与删除。
 > 本模块是**库**（不是可运行进程）：不继承 root `pom.xml`、零宿主依赖、不产出可执行 jar。
 
 ---
