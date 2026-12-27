@@ -4,7 +4,6 @@ import com.sfc.cloud.constants.SfcServiceName;
 import com.sfc.cloud.model.SfcFileInfo;
 import com.sfc.common.model.json.SfcJsonResult;
 import com.sfc.common.model.SfcPageInfo;
-import feign.Response;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
@@ -56,17 +55,6 @@ public interface SfcCoreFileFeignClient {
                                                    @RequestParam("keyword") String keyword,
                                                    @RequestParam("page") int page,
                                                    @RequestParam("size") int size);
-
-    /**
-     * 下载文件。
-     *
-     * @param uid  资源所属用户ID，0 表示公共网盘
-     * @param path 文件路径，需要包含文件名本身，如 "/docs/a.txt"
-     * @return 文件资源
-     */
-    @GetMapping("download")
-    Response download(@RequestParam("uid") long uid,
-                      @RequestParam("path") String path);
 
     /**
      * 重命名文件。

@@ -1,9 +1,12 @@
 package com.sfc.cloud.remote.client;
 
 import com.sfc.cloud.model.SfcFileInfo;
+import com.sfc.cloud.remote.client.model.InternalApiCredentials;
+import com.sfc.cloud.remote.client.support.SfcCredentialResolver;
+import com.sfc.cloud.remote.client.support.SfcDiskFileResource;
 import com.sfc.common.model.json.SfcJsonResult;
 import com.sfc.common.model.SfcPageInfo;
-import feign.Response;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
 import java.util.List;
@@ -14,21 +17,27 @@ import java.util.Objects;
  */
 public class SfcCoreFileClient {
 
-    /** Feign 链路实现：列表 / 搜索 / 下载 / 创建目录 / 重命名 / 复制 / 移动 / 删除 */
+    /** Feign 链路实现：列表 / 搜索 / 创建目录 / 重命名 / 复制 / 移动 / 删除 */
     private final SfcCoreFileFeignClient feignClient;
 
-    /** 流式链路实现：上传 */
+    /** 流式链路实现：上传 / 下载 */
     private final SfcCoreStreamFileClient streamClient;
+
+    /** 无入站请求上下文时用于捕获下载 uid 的提供者；可为 null */
+    private final @Nullable SfcBoundUserUidProvider boundUserUidProvider;
 
     /**
      * 构造统一客户端，由自动装配负责组装（包内可见：消费方不应自行构造）。
      *
-     * @param feignClient  Feign 链路实现
-     * @param streamClient 流式上传链路实现
+     * @param feignClient           Feign 链路实现
+     * @param streamClient          流式上传/下载链路实现
+     * @param boundUserUidProvider  无入站请求上下文时用于捕获下载 uid 的提供者；可为 null
      */
-    SfcCoreFileClient(SfcCoreFileFeignClient feignClient, SfcCoreStreamFileClient streamClient) {
+    SfcCoreFileClient(SfcCoreFileFeignClient feignClient, SfcCoreStreamFileClient streamClient,
+                      @Nullable SfcBoundUserUidProvider boundUserUidProvider) {
         this.feignClient = Objects.requireNonNull(feignClient, "feignClient 不能为 null");
         this.streamClient = Objects.requireNonNull(streamClient, "streamClient 不能为 null");
+        this.boundUserUidProvider = boundUserUidProvider;
     }
 
     /**
@@ -62,17 +71,17 @@ public class SfcCoreFileClient {
     }
 
     /**
-     * 下载文件。
-     *
-     * <p>返回的是原始 {@link Response}（与底层契约 1:1），调用方负责消费并关闭响应体；内容仍会整体读入内存，
-     * 真流式下载通道见路线图阶段 6.4。</p>
+     * 从用户网盘下载文件
      *
      * @param uid  资源所属用户ID，0 表示公共网盘
      * @param path 文件路径，需要包含文件名本身，如 "/docs/a.txt"
-     * @return 文件资源
+     * @return 延迟下载的远程文件资源
      */
-    public Response download(long uid, String path) {
-        return feignClient.download(uid, path);
+    public SfcDiskFileResource download(long uid, String path) {
+        Objects.requireNonNull(path, "path 不能为 null");
+        InternalApiCredentials credentials = SfcCredentialResolver.capture(boundUserUidProvider);
+        return new SfcDiskFileResource(uid, path,
+                () -> streamClient.download(uid, path, credentials));
     }
 
     /**

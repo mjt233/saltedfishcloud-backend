@@ -1,8 +1,11 @@
 package com.sfc.cloud.remote.client;
 
 import com.sfc.cloud.model.SfcAttachStorageDomain;
+import com.sfc.cloud.remote.client.model.InternalApiCredentials;
+import com.sfc.cloud.remote.client.support.SfcCredentialResolver;
+import com.sfc.cloud.remote.client.support.SfcDiskFileResource;
 import com.sfc.common.model.json.SfcJsonResult;
-import feign.Response;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
 import java.util.Objects;
@@ -15,22 +18,28 @@ import java.util.Objects;
  */
 public class SfcCoreAttachStorageClient {
 
-    /** Feign 链路：下载、存在判断与删除。 */
+    /** Feign 链路：存在判断与删除。 */
     private final SfcCoreAttachStorageFeignClient feignClient;
 
-    /** 流式上传链路。 */
+    /** 流式上传/下载链路。 */
     private final SfcCoreStreamAttachStorageClient streamClient;
+
+    /** 无入站请求上下文时用于捕获下载 uid 的提供者；可为 null */
+    private final @Nullable SfcBoundUserUidProvider boundUserUidProvider;
 
     /**
      * 构造统一客户端。
      *
-     * @param feignClient  Feign 链路实现
-     * @param streamClient 流式上传实现
+     * @param feignClient           Feign 链路实现
+     * @param streamClient          流式上传/下载实现
+     * @param boundUserUidProvider  无入站请求上下文时用于捕获下载 uid 的提供者；可为 null
      */
     SfcCoreAttachStorageClient(SfcCoreAttachStorageFeignClient feignClient,
-                               SfcCoreStreamAttachStorageClient streamClient) {
+                               SfcCoreStreamAttachStorageClient streamClient,
+                               @Nullable SfcBoundUserUidProvider boundUserUidProvider) {
         this.feignClient = Objects.requireNonNull(feignClient, "feignClient 不能为 null");
         this.streamClient = Objects.requireNonNull(streamClient, "streamClient 不能为 null");
+        this.boundUserUidProvider = boundUserUidProvider;
     }
 
     /**
@@ -68,12 +77,20 @@ public class SfcCoreAttachStorageClient {
     /**
      * 下载附属存储域内的文件。
      *
+     * <p>调用本方法不发起远程请求，返回的资源在每次 {@code getInputStream()} 时通过 RestClient
+     * 重新发起流式下载，并显式携带调用本方法时捕获到的用户凭证；关闭返回流即释放该次响应。
+     * 首次访问文件名、长度、修改时间或可用性时会额外发起一次取头请求并缓存成功结果。</p>
+     *
      * @param domain 附属存储域标识
      * @param path   存储域内的相对文件路径
-     * @return 原始下载响应，调用方负责关闭响应体
+     * @return 延迟下载的远程文件资源
      */
-    public Response download(String domain, String path) {
-        return feignClient.download(domain, path);
+    public Resource download(String domain, String path) {
+        Objects.requireNonNull(domain, "domain 不能为 null");
+        Objects.requireNonNull(path, "path 不能为 null");
+        InternalApiCredentials credentials = SfcCredentialResolver.capture(boundUserUidProvider);
+        return SfcDiskFileResource.forAttachStorage(domain, path,
+                () -> streamClient.download(domain, path, credentials));
     }
 
     /**

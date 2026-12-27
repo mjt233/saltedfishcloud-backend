@@ -3,7 +3,6 @@ package com.sfc.cloud.remote.client;
 import com.sfc.cloud.constants.SfcServiceName;
 import com.sfc.cloud.model.SfcAttachStorageDomain;
 import com.sfc.common.model.json.SfcJsonResult;
-import feign.Response;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,17 +33,6 @@ public interface SfcCoreAttachStorageFeignClient {
      */
     @PostMapping("domain/register")
     SfcJsonResult<SfcAttachStorageDomain> registerDomain(@RequestBody SfcAttachStorageDomain domain);
-
-    /**
-     * 下载附属存储域内的文件。
-     *
-     * @param domain 附属存储域标识
-     * @param path   存储域内的相对文件路径
-     * @return 原始下载响应，调用方负责消费并关闭响应体
-     */
-    @GetMapping("download")
-    Response download(@RequestParam("domain") String domain,
-                      @RequestParam("path") String path);
 
     /**
      * 判断附属存储域内指定路径是否存在。

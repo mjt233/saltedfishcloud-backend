@@ -82,7 +82,7 @@ public class SfcRemoteClientAutoConfiguration {
     /**
      * sfc-core 网盘文件操作统一客户端（对外唯一调用入口）。
      *
-     * @param feignClient        Feign 链路实现：列表 / 搜索 / 下载 / 创建目录 / 重命名 / 复制 / 移动 / 删除
+     * @param feignClient        Feign 链路实现：列表 / 搜索 / 创建目录 / 重命名 / 复制 / 移动 / 删除
      * @param properties         客户端配置项
      * @param loadBalancerClient 服务发现选路客户端
      * @param issuer             内部调用凭证签发器
@@ -97,9 +97,10 @@ public class SfcRemoteClientAutoConfiguration {
                                                @Autowired(required = false) SfcInternalTokenIssuer issuer,
                                                ObjectProvider<SfcBoundUserUidProvider> boundUserUidProviderProvider
     ) {
+        SfcBoundUserUidProvider boundUserUidProvider = boundUserUidProviderProvider.getIfAvailable();
         return new SfcCoreFileClient(feignClient,
-                buildStreamFileClient(properties, loadBalancerClient, issuer,
-                        boundUserUidProviderProvider.getIfAvailable()));
+                buildStreamFileClient(properties, loadBalancerClient, issuer, boundUserUidProvider),
+                boundUserUidProvider);
     }
 
     /**
@@ -120,9 +121,11 @@ public class SfcRemoteClientAutoConfiguration {
             LoadBalancerClient loadBalancerClient,
             @Autowired(required = false) SfcInternalTokenIssuer issuer,
             ObjectProvider<SfcBoundUserUidProvider> boundUserUidProviderProvider) {
+        SfcBoundUserUidProvider boundUserUidProvider = boundUserUidProviderProvider.getIfAvailable();
         RestClient restClient = buildCoreStreamRestClient(properties, loadBalancerClient, issuer,
-                boundUserUidProviderProvider.getIfAvailable());
-        return new SfcCoreAttachStorageClient(feignClient, new SfcCoreStreamAttachStorageClient(restClient));
+                boundUserUidProvider);
+        return new SfcCoreAttachStorageClient(feignClient,
+                new SfcCoreStreamAttachStorageClient(restClient), boundUserUidProvider);
     }
 
     /**

@@ -59,12 +59,16 @@ public class MyDiskService {
 |---|---|
 | `list(uid, path)` | 列出目录下的文件与目录 |
 | `search(uid, keyword, page, size)` | 在指定用户网盘内全盘模糊搜索 |
-| `download(uid, path)` | 下载，返回 `feign.Response`，调用方负责消费并关闭 |
+| `download(uid, path)` | 返回延迟下载的 `SfcDiskFileResource`；每次 `getInputStream()` 通过 RestClient 重新发起流式下载，关闭流会释放该次连接 |
 | `upload(file, uid, path, name, mtime)` | 流式上传，返回保存结果的响应信封 |
 | `rename(uid, path, oldName, newName)` | 重命名 |
 | `copy(uid, sourceUid, targetUid, sourcePath, targetPath, overwrite, names)` | 复制 |
 | `move(uid, sourceUid, targetUid, sourcePath, targetPath, overwrite, names)` | 移动 |
 | `delete(uid, path, names)` | 删除 |
+
+`download` 返回延迟资源 `SfcDiskFileResource`：每次 `getInputStream()` 通过 RestClient 重新发起流式下载并返回实时响应体流，关闭流会释放该次下载连接，正文不会在客户端整体缓冲。`download()` 调用时按现有透传规则捕获一次 Token/uid（无入站请求时由线程绑定 uid 补充 uid），捕获到的非空值在后续每次下载请求中显式写入并覆盖自动透传的同名请求头；服务间内部凭证仍逐请求签发。未捕获的请求头不在下载链路额外做空身份抑制。首次元数据访问会单独发起一次取头请求并缓存；取头失败不永久缓存。非 2xx、连接失败和空正文以 `IOException` 抛出，RestClient/SfcRemoteApiException 原始异常保留为 cause。本地文件、URL/URI 与相对资源语义不受支持。
+
+`SfcCoreAttachStorageClient#download(domain, path)` 同样返回延迟下载的 `Resource`（实现为携带 `domain`/`path` 坐标的 `SfcDiskFileResource`），其流式读取、身份捕获、元数据与异常语义与用户网盘下载一致。
 
 `uid = 0` 表示公共网盘，写入公共网盘需要管理员权限。
 
@@ -76,11 +80,11 @@ sfc:
     client:
       # 连接超时，默认 5s
       connect-timeout: 5s
-      # 读取超时，默认 30m；0 表示不限制（大文件上传建议放宽）
+      # 读取超时，默认 30m；0 表示不限制（大文件上传/下载建议放宽）
       read-timeout: 30m
 ```
 
-超时、重试、日志级别沿用 Spring Cloud OpenFeign 标准配置，例如 `spring.cloud.openfeign.client.config.sfc-core.read-timeout=60000`。
+列表等 Feign 请求的超时、重试、日志级别沿用 Spring Cloud OpenFeign 标准配置，例如 `spring.cloud.openfeign.client.config.sfc-core.read-timeout=60000`。
 
 ## 4. 调用其它微服务
 
@@ -114,7 +118,7 @@ core 的业务错误同时写进 HTTP 状态码与响应信封，SDK 统一转�
 
 | 场景 | 行为 |
 |---|---|
-| HTTP 非 2xx（400/403/404/422/500） | 解析信封后抛 `SfcRemoteApiException`（含 `httpStatus` / `code` / `businessCode` / `msg`） |
+| HTTP 非 2xx（400/403/404/422/500） | 结果型接口解析信封后抛 `SfcRemoteApiException`（含 `httpStatus` / `code` / `businessCode` / `msg`）；`download` 在读取流时包装为 `IOException`，其 cause 为该异常 |
 | HTTP 2xx 但信封 `code != 200` | `requireSuccess()` / `getDataOrThrow()` 抛同一异常 |
 | 无凭证或凭证失效 | core 返回 403 + 信封；可用 `isForbidden()` 判断 |
 

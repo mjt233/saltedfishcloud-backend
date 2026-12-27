@@ -1,6 +1,9 @@
 package com.sfc.cloud.remote.client;
 
+import com.sfc.cloud.constants.SfcRemoteConstants;
 import com.sfc.cloud.exception.SfcRemoteApiException;
+import com.sfc.cloud.remote.client.model.InternalApiCredentials;
+import com.sfc.cloud.trust.SfcTrustHeaders;
 import com.sfc.common.model.json.SfcJsonResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
@@ -9,22 +12,27 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
- * sfc-core 网盘文件「流式上传」客户端
+ * sfc-core 网盘文件流式客户端：流式上传与流式下载。
  */
 @Slf4j
 class SfcCoreStreamFileClient {
 
     /** 上传接口路径 */
     private static final String UPLOAD_PATH = SfcCoreFileFeignClient.PREFIX + "/upload";
+
+    /** 下载接口路径 */
+    private static final String DOWNLOAD_PATH = SfcCoreFileFeignClient.PREFIX + "/download";
 
     /** 文件部件名 */
     private static final String PART_FILE = "file";
@@ -39,7 +47,7 @@ class SfcCoreStreamFileClient {
     private final RestClient restClient;
 
     /**
-     * 构造流式上传客户端（包内可见：仅由自动装配在构建 {@link SfcCoreFileClient} 时创建）。
+     * 构造流式文件客户端（包内可见：仅由自动装配在构建 {@link SfcCoreFileClient} 时创建）。
      *
      * @param restClient 已装配好目标地址与凭证透传的流式 RestClient
      */
@@ -90,6 +98,38 @@ class SfcCoreStreamFileClient {
         log.debug("[sfc-remote] 流式上传完成：uid={}, path={}, name={}, cost={}ms",
                 uid, path, fileName, System.currentTimeMillis() - start);
         return result;
+    }
+
+    /**
+     * 发起一次流式下载并返回尚未读取的响应体。
+     *
+     * <p>显式写入指定凭证，覆盖 RestClient 初始化器自动透传的同名请求头。
+     * 返回的响应体关闭时释放本次下载连接。</p>
+     *
+     * @param uid         资源所属用户ID，0 表示公共网盘
+     * @param path        含文件名本身的完整路径
+     * @param credentials 使用的内部接口调用凭证
+     * @return 包含状态、响应头与实时响应体流的下载响应
+     */
+    ResponseEntity<InputStream> download(long uid, String path,
+                                          InternalApiCredentials credentials) {
+        Objects.requireNonNull(path, "path 不能为 null");
+        Objects.requireNonNull(credentials, "credentials 不能为 null");
+        return restClient.get()
+                .uri(uriBuilder -> uriBuilder.path(DOWNLOAD_PATH)
+                        .queryParam("uid", uid)
+                        .queryParam("path", path)
+                        .build())
+                .httpRequest(request -> {
+                    if (credentials.token() != null) {
+                        request.getHeaders().set(SfcRemoteConstants.HEADER_TOKEN, credentials.token());
+                    }
+                    if (credentials.uid() != null) {
+                        request.getHeaders().set(SfcTrustHeaders.UID, credentials.uid());
+                    }
+                })
+                .retrieve()
+                .toEntity(InputStream.class);
     }
 
     /**

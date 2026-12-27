@@ -1,20 +1,43 @@
 package com.sfc.cloud.remote.client.support;
 
 import com.sfc.cloud.constants.SfcRemoteConstants;
+import com.sfc.cloud.remote.client.SfcBoundUserUidProvider;
+import com.sfc.cloud.remote.client.model.InternalApiCredentials;
 import com.sfc.cloud.trust.SfcTrustHeaders;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * 入站凭证解析工具。Feign 拦截器与 RestClient 拦截器共用同一套解析规则，避免两套实现产生语义漂移。
+ * 入站凭证解析工具。Feign 拦截器、RestClient 初始化器与下载身份捕获共用同一套解析规则，
+ * 避免多处实现产生语义漂移。
  */
-final class SfcCredentialResolver {
+public final class SfcCredentialResolver {
 
     /** 工具类不允许实例化 */
     private SfcCredentialResolver() {
+    }
+
+    /**
+     * 捕获当前调用身份，供延迟下载在后续每次请求时显式复用。
+     *
+     * <p>有入站请求时捕获其 Token 与 {@code X-Sfc-Uid}；无入站请求时不捕获 Token，
+     * 并按现有规则捕获线程绑定 uid。</p>
+     *
+     * @param boundUserUidProvider 无入站请求上下文时用于补充 uid 的提供者；可为 null
+     * @return 当前调用身份快照
+     */
+    public static InternalApiCredentials capture(@Nullable SfcBoundUserUidProvider boundUserUidProvider) {
+        HttpServletRequest request = currentRequest();
+        if (request != null) {
+            return new InternalApiCredentials(resolveToken(request), resolveUid(request));
+        }
+        Long boundUid = boundUserUidProvider == null ? null : boundUserUidProvider.getBoundUid();
+        String uid = boundUid != null && boundUid > 0 ? String.valueOf(boundUid) : null;
+        return new InternalApiCredentials(null, uid);
     }
 
     /**

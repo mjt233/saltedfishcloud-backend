@@ -5,7 +5,6 @@ import com.sfc.cloud.model.SfcFileInfo;
 import com.sfc.common.model.json.SfcJsonResult;
 import com.sfc.cloud.trust.SfcTrustHeaders;
 import com.sfc.demo.feign.DemoFeign;
-import feign.Response;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -68,9 +67,8 @@ public class DemoController {
     @GetMapping("testDownload")
     public String testDownload() throws IOException {
         Path tmpFile = Path.of("test.exe");
-        try (Response response = sfcCoreFileClient.download(0, "/dsh-latest-windows-x64.exe");
-             InputStream is = response.body().asInputStream();
-             OutputStream os = Files.newOutputStream(tmpFile);
+        try (InputStream is = sfcCoreFileClient.download(0, "/dsh-latest-windows-x64.exe").getInputStream();
+             OutputStream os = Files.newOutputStream(tmpFile)
         ) {
             StreamUtils.copy(is, os);
         }
