@@ -286,7 +286,8 @@ public class OidcAuthorizationServerConfig {
     public RegisteredClientRepository registeredClientRepository(
             ThirdPartyAppService appService,
             ThirdPartyAppKeyRepo keyRepo,
-            List<OidcScopeModule> scopeModules) {
+            List<OidcScopeModule> scopeModules,
+            OidcServerProperty property) {
         Set<String> allScopes = new LinkedHashSet<>();
         allScopes.add(OidcScopes.OPENID);
         for (OidcScopeModule module : scopeModules) {
@@ -294,7 +295,7 @@ public class OidcAuthorizationServerConfig {
                 allScopes.add(scope.getId());
             }
         }
-        return new OidcRegisteredClientRepository(appService, keyRepo, allScopes);
+        return new OidcRegisteredClientRepository(appService, keyRepo, allScopes, property);
     }
 
     /**
