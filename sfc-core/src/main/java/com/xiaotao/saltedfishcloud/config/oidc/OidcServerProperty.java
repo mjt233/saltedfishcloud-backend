@@ -3,6 +3,8 @@ package com.xiaotao.saltedfishcloud.config.oidc;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+
 /**
  * OIDC 服务端配置属性。
  * 绑定配置前缀 {@code sys.oidc}，用于控制内置 OIDC/OAuth2 授权服务器的行为。
@@ -89,5 +91,22 @@ public class OidcServerProperty {
      * 设备授权失败后重定向地址，默认 {@code /oauth?grant_type=user_code&error=invalid_user_code}。
      */
     private String deviceVerificationErrorUri = "/oauth?grant_type=user_code&error=invalid_user_code";
+
+    /**
+     * 访问令牌（access_token）有效期，默认 5 分钟。
+     */
+    private Duration accessTokenTimeToLive = Duration.ofMinutes(5);
+
+    /**
+     * 刷新令牌（refresh_token）有效期，默认 30 天。
+     * <p>开启刷新令牌轮换时，每次刷新都会签发新令牌并重新计算过期时间，从而形成滑动会话。</p>
+     */
+    private Duration refreshTokenTimeToLive = Duration.ofDays(30);
+
+    /**
+     * 是否复用刷新令牌，默认 {@code false}（开启刷新令牌轮换）。
+     * <p>关闭复用时，每次刷新都会签发新的 refresh_token 并使旧令牌失效。</p>
+     */
+    private boolean reuseRefreshTokens = false;
 
 }

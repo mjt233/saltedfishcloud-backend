@@ -1,5 +1,6 @@
 package com.xiaotao.saltedfishcloud.service.oidc;
 
+import com.xiaotao.saltedfishcloud.config.oidc.OidcServerProperty;
 import com.xiaotao.saltedfishcloud.dao.jpa.ThirdPartyAppKeyRepo;
 import com.xiaotao.saltedfishcloud.enums.OidcTokenEndpointAuthMethod;
 import com.xiaotao.saltedfishcloud.model.po.ThirdPartyApp;
@@ -10,6 +11,7 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
+import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -33,6 +35,7 @@ public class OidcRegisteredClientRepository implements RegisteredClientRepositor
     private final ThirdPartyAppService appService;
     private final ThirdPartyAppKeyRepo keyRepo;
     private final Set<String> availableScopes;
+    private final OidcServerProperty property;
 
     /**
      * 创建 OIDC 注册客户端仓库。
@@ -40,13 +43,16 @@ public class OidcRegisteredClientRepository implements RegisteredClientRepositor
      * @param appService      第三方应用服务
      * @param keyRepo         第三方应用密钥仓库
      * @param availableScopes 系统可用的所有 OAuth2 scope 集合（含 openid）
+     * @param property        OIDC 服务端配置属性（令牌有效期与刷新令牌轮换策略）
      */
     public OidcRegisteredClientRepository(ThirdPartyAppService appService,
                                           ThirdPartyAppKeyRepo keyRepo,
-                                          Set<String> availableScopes) {
+                                          Set<String> availableScopes,
+                                          OidcServerProperty property) {
         this.appService = appService;
         this.keyRepo = keyRepo;
         this.availableScopes = availableScopes;
+        this.property = property;
     }
 
     /**
@@ -102,6 +108,11 @@ public class OidcRegisteredClientRepository implements RegisteredClientRepositor
                 .clientSettings(ClientSettings.builder()
                         .requireProofKey(Boolean.TRUE.equals(app.getRequirePkce()))
                         .requireAuthorizationConsent(true)
+                        .build())
+                .tokenSettings(TokenSettings.builder()
+                        .accessTokenTimeToLive(property.getAccessTokenTimeToLive())
+                        .refreshTokenTimeToLive(property.getRefreshTokenTimeToLive())
+                        .reuseRefreshTokens(property.isReuseRefreshTokens())
                         .build());
         if (!redirectUris.isEmpty()) {
             builder.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
