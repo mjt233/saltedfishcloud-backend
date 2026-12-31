@@ -7,6 +7,7 @@ import com.xiaotao.saltedfishcloud.event.dir.MkdirEvent;
 import com.xiaotao.saltedfishcloud.event.file.FileDeleteEvent;
 import com.xiaotao.saltedfishcloud.event.file.FileStoreEvent;
 import com.xiaotao.saltedfishcloud.exception.FileSystemParameterException;
+import com.sfc.cloud.data.utils.SfcDBUtils;
 import com.sfc.common.exception.SfcJsonException;
 import com.xiaotao.saltedfishcloud.helper.OutputStreamConsumer;
 import com.sfc.common.model.SfcPageInfo;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
@@ -137,7 +139,6 @@ public class DefaultFileSystem implements DiskFileSystem, FeatureProvider {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public boolean quickSave(long uid, String path, String name, String md5) throws IOException {
         validateNotMountPointPath(uid, path, name);
         FileSystemRouteContext routeContext = matchFileSystem(uid, path);
@@ -179,7 +180,6 @@ public class DefaultFileSystem implements DiskFileSystem, FeatureProvider {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public String mkdirs(long uid, String path) throws IOException {
         FileSystemRouteContext routeContext = matchFileSystem(uid, path);
         if (routeContext.matchesMountPath(path)) {
@@ -231,8 +231,11 @@ public class DefaultFileSystem implements DiskFileSystem, FeatureProvider {
         FileInfo savedFile = ObjectUtils.clone(fileInfos.getFirst(), FileInfo::new);
         savedFile.setUid(uid);
         savedFile.setId(null);
-        savedFile.setNode(null);
-        metadataOperator.saveRecord(savedFile, path);
+        // 先在独立短事务中幂等确保目录就绪，再开启短写事务保存文件记录
+        String nodeId = metadataOperator.getAndMkdirs(uid, path, true);
+        savedFile.setNode(nodeId);
+        SfcDBUtils.executeWithTransactional(TransactionDefinition.PROPAGATION_REQUIRED,
+                () -> metadataOperator.saveRecord(savedFile, path));
     }
 
     /**
@@ -417,7 +420,6 @@ public class DefaultFileSystem implements DiskFileSystem, FeatureProvider {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void moveToSaveFile(long uid, Path nativeFilePath, String path, FileInfo fileInfo) throws IOException {
         if (fileInfo == null || fileInfo.getName() == null) {
             throw new IllegalArgumentException("fileInfo/name 不能为空");
@@ -430,7 +432,10 @@ public class DefaultFileSystem implements DiskFileSystem, FeatureProvider {
         } else {
             routeContext.requireDelegateFileSystem().moveToSaveFile(uid, nativeFilePath, routeContext.getResolvedPath(), fileInfo);
             if (routeContext.requiresMainMetadataSync()) {
-                metadataOperator.saveRecord(fileInfo, path);
+                String nodeId = metadataOperator.getAndMkdirs(uid, path, true);
+                fileInfo.setNode(nodeId);
+                SfcDBUtils.executeWithTransactional(TransactionDefinition.PROPAGATION_REQUIRED,
+                        () -> metadataOperator.saveRecord(fileInfo, path));
             }
         }
         publishFileStoreEvent(routeContext.getFileSystemOr(this), uid, routeContext.getDelegatePath(path),
@@ -438,7 +443,6 @@ public class DefaultFileSystem implements DiskFileSystem, FeatureProvider {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void batchSaveFiles(List<FileInfo> fileInfos, @Nullable FileTransferCallback callback) throws IOException {
         if (CollectionUtils.isEmpty(fileInfos)) {
             return;

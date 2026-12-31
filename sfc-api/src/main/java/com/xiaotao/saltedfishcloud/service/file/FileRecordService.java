@@ -252,13 +252,28 @@ public interface FileRecordService {
     String mkdirs(long uid, String path, boolean isMount);
 
     /**
-     * 从数据库中获取指定文件夹节点id信息。如果该记录不存在则会创建一个。注意：如果存在数据库事务，该方法会在一个独立的新事务中执行。
+     * 从数据库中获取指定文件夹节点id信息。如果该记录不存在则会按路径层级在独立短事务中幂等创建，
+     * 并发唯一键冲突不会导致外部业务事务被标记为 rollback-only。
      * @param uid   用户id
      * @param path  文件夹完整路径
      * @param isMount   需要创建记录时，是否标记为挂载目录
      * @return  指定路径的文件夹节点id(NodeInfo的id、FileInfo的md5）
      */
     String getAndMkdirs(long uid, String path, boolean isMount);
+
+    /**
+     * 在当前数据库事务内按路径层级获取或创建目录节点记录（加入调用方已有事务，不开启独立新事务）。
+     * <p>
+     * 仅适用于必须在同一事务内“先删除旧记录再重建目录树”的独占场景（例如挂载点文件记录全量同步），
+     * 普通并发写入路径应使用 {@link #getAndMkdirs(long, String, boolean)}。
+     * </p>
+     *
+     * @param uid     用户id
+     * @param path    文件夹完整路径
+     * @param isMount 需要创建记录时，是否标记为挂载目录
+     * @return 指定路径的文件夹节点id(FileInfo的md5)
+     */
+    String mkdirsInTransaction(long uid, String path, boolean isMount);
 
     /**
      * 删除文件记录。若文件是目录，则会连同本身、下级以及对应的NodeInfo与FileInfo记录一并删除。（注意：不检查权限）

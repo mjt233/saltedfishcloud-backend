@@ -374,10 +374,12 @@ public class MountPointServiceImpl extends SfcCrudServiceImpl<MountPoint, MountP
                     if (fileInfo.isDir()) {
                         String dirPath = SfcStringUtils.appendPath(mountPointPath, path, fileInfo.getName());
                         log.info("{}同步挂载点文件记录-创建目录: {}", LOG_PREFIX, dirPath);
-                        fileRecordService.mkdirs(uid, dirPath, true);
+                        fileRecordService.mkdirsInTransaction(uid, dirPath, true);
                     } else {
                         String filePath = SfcStringUtils.appendPath(mountPointPath, path);
-                        fileInfo.setNode(null);
+                        // 在当前同步事务内确保父目录节点存在，避免走独立事务看不到本事务刚删除的旧记录
+                        String parentNodeId = fileRecordService.mkdirsInTransaction(uid, filePath, true);
+                        fileInfo.setNode(parentNodeId);
 
                         // 计算md5
                         boolean needComputeMd5 = Boolean.TRUE.equals(param.getIsComputeMd5()) && fileInfo.getMd5() == null;

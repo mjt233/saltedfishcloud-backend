@@ -20,12 +20,14 @@ import com.xiaotao.saltedfishcloud.utils.ResourceUtils;
 import com.xiaotao.saltedfishcloud.utils.StreamUtils;
 import com.sfc.common.utils.SfcStringUtils;
 import com.sfc.cloud.data.id.SfcIdUtil;
+import com.sfc.cloud.data.utils.SfcDBUtils;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -148,7 +150,11 @@ public class DefaultFileSystemMainExecutor {
             if (!storeOperator.isUniqueStore()) {
                 saveFileByStream(newFile, path, os -> DiskFileSystemUtils.saveFile(newFile, os));
             } else {
-                metadataOperator.saveRecord(newFile, path);
+                // 先在写事务外幂等确保目录就绪，再开启短写事务落库文件记录
+                String nodeId = metadataOperator.getAndMkdirs(uid, path, false);
+                newFile.setNode(nodeId);
+                SfcDBUtils.executeWithTransactional(TransactionDefinition.PROPAGATION_REQUIRED,
+                        () -> metadataOperator.saveRecord(newFile, path));
             }
         } catch (IOException e) {
             return false;
@@ -313,8 +319,12 @@ public class DefaultFileSystemMainExecutor {
         try {
             lock.lock();
             fileInfo.setUid(uid);
+            // 先幂等确保目录存在并校验无同名文件冲突，再移动物理文件并短事务落库
+            String nodeId = metadataOperator.getAndMkdirs(uid, path, false);
             storeOperator.moveToSave(uid, nativeFilePath, path, fileInfo);
-            metadataOperator.saveRecord(fileInfo, path);
+            fileInfo.setNode(nodeId);
+            SfcDBUtils.executeWithTransactional(TransactionDefinition.PROPAGATION_REQUIRED,
+                    () -> metadataOperator.saveRecord(fileInfo, path));
         } finally {
             lock.unlock();
         }
@@ -425,12 +435,14 @@ public class DefaultFileSystemMainExecutor {
                 tmpFile.setName(tmpFile.getName() + "." + SfcIdUtil.getId() + ".tmp");
 
                 storeOperator.storeByStream(tmpFile, savePath, streamConsumer);
+                tmpFile.setNode(nodeId);
                 metadataOperator.saveRecord(tmpFile, savePath);
 
                 deleteFile(uid, savePath, Collections.singletonList(file.getName()));
                 rename(file.getUid(), savePath, tmpFile.getName(), file.getName());
             } else {
                 storeOperator.storeByStream(file, savePath, streamConsumer);
+                file.setNode(nodeId);
                 metadataOperator.saveRecord(file, savePath);
             }
         });

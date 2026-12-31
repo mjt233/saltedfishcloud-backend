@@ -33,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.file.NoSuchFileException;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.sfc.cloud.data.utils.SfcDBUtils;
@@ -287,9 +286,10 @@ public class FileRecordServiceImpl implements FileRecordService {
             return;
         }
 
-        // 先获取目录id，如果不存在则创建
+        // 先在独立短事务中幂等确保目录存在，再开启短事务批量保存文件记录
         String nodeId = this.getAndMkdirs(uid, path, false);
-        this.batchSaveFileInSameNode(uid, nodeId, isOverwrite, fileInfos);
+        SfcDBUtils.executeWithTransactional(TransactionDefinition.PROPAGATION_REQUIRED,
+                () -> this.batchSaveFileInSameNode(uid, nodeId, isOverwrite, fileInfos));
     }
 
     /**
@@ -487,23 +487,37 @@ public class FileRecordServiceImpl implements FileRecordService {
         return doGetAndMkdirs(uid, path, isMount);
     }
 
-    private String doMkdirs(long uid, String path, boolean isMount) {
-        PathBuilder pb = new PathBuilder();
-        pb.append(path);
-        // 起始的根目录节点id与用户id相同
+    @Override
+    public String mkdirsInTransaction(long uid, String path, boolean isMount) {
+        List<String> parts = new PathBuilder().append(path).getPath();
+        if (parts.isEmpty()) {
+            return String.valueOf(uid);
+        }
         String parentNode = String.valueOf(uid);
-        String nid = null;
-        for (String name : pb.getPath()) {
+        for (String name : parts) {
             FileInfo fileInfo = getByParentId(uid, parentNode, name);
             if (fileInfo == null) {
-                nid = SecureUtils.getUUID();
+                String nid = SecureUtils.getUUID();
                 addDirRecord(uid, name, parentNode, nid, isMount);
                 parentNode = nid;
             } else {
+                assertDirectory(fileInfo, name);
                 parentNode = fileInfo.getMd5();
             }
         }
-        return nid;
+        return parentNode;
+    }
+
+    /**
+     * 校验已存在的节点记录必须为目录，若为同名普通文件则抛出业务异常。
+     *
+     * @param fileInfo 已存在的文件记录
+     * @param name     目录名
+     */
+    private void assertDirectory(FileInfo fileInfo, String name) {
+        if (fileInfo.isFile()) {
+            throw new SfcJsonException(FileSystemError.NOT_ALLOW_DIR_OVERWRITE_FILE, name);
+        }
     }
 
     private void safeSleep(int tryCount) {
@@ -511,8 +525,9 @@ public class FileRecordServiceImpl implements FileRecordService {
             return;
         }
         try {
-            Thread.sleep(Math.min(tryCount * 10, 200));
+            Thread.sleep(Math.min(tryCount * 10L, 200L));
         } catch (InterruptedException ignore) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -521,53 +536,122 @@ public class FileRecordServiceImpl implements FileRecordService {
         return doGetAndMkdirs(uid, path, isMount);
     }
 
-
+    /**
+     * 逐级幂等获取或创建目录节点。
+     * <p>
+     * 每一级目录仅对该级 {@code (uid, parentNode, name)} 加锁，并在锁内开启独立短事务（REQUIRES_NEW + READ_COMMITTED）
+     * 提交，确保：1) 锁释放前目录已提交；2) 不同子目录共用同一未建祖先时不会互相击穿锁；3) 唯一键冲突不会污染外部事务。
+     * </p>
+     *
+     * @param uid     用户id
+     * @param path    完整目录路径
+     * @param isMount 是否为挂载目录
+     * @return 目标目录节点id
+     */
     private String doGetAndMkdirs(long uid, String path, boolean isMount) {
         Optional<String> quickQueryRes = this.getNodeIdByPath(uid, path);
         if (quickQueryRes.isPresent()) {
             return quickQueryRes.get();
         }
 
-        String lockKey = "getAndMkdirs:" + uid + ":" + path;
-        return LockUtils.execute(lockKey, () -> {
-            int maxTryCount = 25;
-            AtomicInteger tryCount = new AtomicInteger();
-            while (tryCount.get() < maxTryCount) {
-                String nodeId = SfcDBUtils.executeWithTransactional(TransactionDefinition.PROPAGATION_REQUIRED, TransactionDefinition.ISOLATION_READ_COMMITTED, () -> {
-                    // 双重检查
-                    Optional<String> newestNodeId = this.getNodeIdByPath(uid, path);
-                    if (newestNodeId.isPresent()) {
-                        return newestNodeId.get();
-                    }
+        List<String> parts = new PathBuilder().append(path).getPath();
+        if (parts.isEmpty()) {
+            return String.valueOf(uid);
+        }
 
-                    try {
-                        return doMkdirs(uid, path, isMount);
-                    } catch (DataIntegrityViolationException e) {
-                        boolean isDuplicate = false;
-                        if (e instanceof DuplicateKeyException) {
-                            isDuplicate = true;
-                        } else if (e.getMostSpecificCause() instanceof SQLException se) {
-                            // 23000 是 SQL 标准中代表 Integrity Constraint Violation 的状态码
-                            // 1062 是 MySQL 特有的 Duplicate Entry 错误码
-                            isDuplicate = "23000".equals(se.getSQLState()) || se.getErrorCode() == 1062;
-                        }
-                        if (!isDuplicate) {
-                            throw e;
-                        }
-                        // 捕获唯一约束异常，重试查询
-                        log.warn("getAndMkdirs并发创建冲突，重试查询: uid={}, path={}", uid, path);
+        String parentNode = String.valueOf(uid);
+        for (String dirName : parts) {
+            parentNode = ensureSingleDir(uid, parentNode, dirName, isMount, path);
+        }
+        return parentNode;
+    }
+
+    /**
+     * 确保单个目录节点存在，不存在时在独立短事务中幂等创建。
+     *
+     * @param uid        用户id
+     * @param parentNode 父目录节点id
+     * @param dirName    目录名
+     * @param isMount    是否为挂载目录
+     * @param fullPath   完整路径（用于日志记录）
+     * @return 该目录节点id
+     */
+    private String ensureSingleDir(long uid, String parentNode, String dirName, boolean isMount, String fullPath) {
+        FileInfo quickExist = getByParentId(uid, parentNode, dirName);
+        if (quickExist != null) {
+            assertDirectory(quickExist, dirName);
+            return quickExist.getMd5();
+        }
+
+        String lockKey = "getAndMkdirs:" + uid + ":" + parentNode + ":" + dirName;
+        return LockUtils.execute(lockKey, () -> {
+            int maxTryCount = 15;
+            for (int tryCount = 0; tryCount < maxTryCount; tryCount++) {
+                try {
+                    String nodeId = SfcDBUtils.executeWithTransactional(
+                            TransactionDefinition.PROPAGATION_REQUIRES_NEW,
+                            TransactionDefinition.ISOLATION_READ_COMMITTED,
+                            () -> findOrCreateSingleDir(uid, parentNode, dirName, isMount)
+                    );
+                    if (nodeId != null) {
+                        return nodeId;
                     }
-                    return null;
-                });
-                if (nodeId != null) {
-                    return nodeId;
+                } catch (DataIntegrityViolationException e) {
+                    if (!isDuplicateKeyException(e)) {
+                        throw e;
+                    }
+                    // 在独立事务边界外捕获唯一键冲突，避免将任何事务标记为 rollback-only
+                    log.warn("getAndMkdirs并发创建冲突，重试查询: uid={}, parentNode={}, name={}, path={}",
+                            uid, parentNode, dirName, fullPath);
                 }
-                safeSleep(tryCount.get());
-                tryCount.incrementAndGet();
+                safeSleep(tryCount + 1);
             }
-            log.error("getAndMkdirs并发创建失败: uid={}, path={}", uid, path);
+            log.error("getAndMkdirs并发创建失败: uid={}, parentNode={}, name={}, path={}",
+                    uid, parentNode, dirName, fullPath);
             throw new RuntimeException("getAndMkdir concurrent handle error");
         });
+    }
+
+    /**
+     * 在独立短事务内查询或创建单级目录记录。
+     *
+     * @param uid        用户id
+     * @param parentNode 父目录节点id
+     * @param dirName    目录名
+     * @param isMount    是否为挂载目录
+     * @return 目录节点id
+     */
+    private String findOrCreateSingleDir(long uid, String parentNode, String dirName, boolean isMount) {
+        FileInfo existing = getByParentId(uid, parentNode, dirName);
+        if (existing != null) {
+            assertDirectory(existing, dirName);
+            return existing.getMd5();
+        }
+
+        String newNodeId = SecureUtils.getUUID();
+        addDirRecord(uid, dirName, parentNode, newNodeId, isMount);
+        return newNodeId;
+    }
+
+    /**
+     * 判断异常是否为数据库唯一键冲突异常。
+     *
+     * @param e 数据完整性异常
+     * @return 唯一键冲突返回true，否则返回false
+     */
+    private boolean isDuplicateKeyException(DataIntegrityViolationException e) {
+        if (e instanceof DuplicateKeyException) {
+            return true;
+        }
+        if (e.getMostSpecificCause() instanceof SQLException se) {
+            // 23000 是 SQL 标准中代表 Integrity Constraint Violation 的状态码
+            // 23505 是 PostgreSQL 唯一约束冲突状态码
+            // 1062 是 MySQL 特有的 Duplicate Entry 错误码
+            return "23000".equals(se.getSQLState())
+                    || "23505".equals(se.getSQLState())
+                    || se.getErrorCode() == 1062;
+        }
+        return false;
     }
 
     @Override
