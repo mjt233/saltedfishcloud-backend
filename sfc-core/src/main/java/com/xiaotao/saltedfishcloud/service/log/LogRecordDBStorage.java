@@ -1,5 +1,6 @@
 package com.xiaotao.saltedfishcloud.service.log;
 
+import com.sfc.cloud.data.utils.SfcDBUtils;
 import com.xiaotao.saltedfishcloud.dao.jpa.LogRecordRepo;
 import com.sfc.common.model.SfcPageInfo;
 import com.xiaotao.saltedfishcloud.model.param.LogRecordQueryParam;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 
 import java.util.Date;
 import java.util.List;
@@ -21,7 +23,7 @@ import java.util.Optional;
 
 @Service
 @Slf4j
-public class LogRecordDBStorage extends AbstractLogRecordStorage {
+public class LogRecordDBStorage extends AbstractQueueLogRecordStorage {
     @Autowired
     private LogRecordService logRecordService;
 
@@ -29,8 +31,8 @@ public class LogRecordDBStorage extends AbstractLogRecordStorage {
     private LogRecordRepo logRecordRepo;
 
     @Override
-    protected void doSaveRecord(LogRecord logRecord) {
-        logRecordService.save(logRecord);
+    protected void doSaveRecords(List<LogRecord> logRecords) {
+        logRecordService.batchInsert(logRecords);
     }
 
     @Override

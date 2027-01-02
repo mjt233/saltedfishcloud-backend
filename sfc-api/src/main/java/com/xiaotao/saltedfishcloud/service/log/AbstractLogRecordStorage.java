@@ -13,7 +13,10 @@ import java.io.IOException;
 
 @Slf4j
 public abstract class AbstractLogRecordStorage implements LogRecordStorage, ApplicationContextAware {
-    private boolean isActive;
+    /**
+     * 是否已激活该存储，使用 volatile 保证日志生产线程能及时感知激活状态的变化
+     */
+    private volatile boolean isActive;
     private ApplicationContext applicationContext;
 
     @Override
